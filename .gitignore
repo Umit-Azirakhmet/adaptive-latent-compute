@@ -1,0 +1,61 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+*.egg-info/
+.eggs/
+dist/
+build/
+.venv/
+venv/
+
+# Env / secrets
+.env
+.env.*
+!.env.example
+*.pem
+
+# IDE / OS
+.idea/
+.vscode/
+*.swp
+.DS_Store
+
+# Experiment outputs
+outputs/
+results/
+runs/
+logs/
+*.jsonl
+!configs/**/*.jsonl
+smoke_results/
+eval_results/
+
+# Model / data caches (local)
+.cache/
+hf_cache/
+models/
+*.bin
+*.safetensors
+*.pt
+*.pth
+*.ckpt
+
+# Vendor checkouts are cloned via scripts/bootstrap_vendors.sh (keep pins only)
+third_party/NESTFUL/
+third_party/RAGEN/
+!third_party/README.md
+!third_party/SOURCES.txt
+!third_party/*.COMMIT
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Coverage / pytest
+.coverage
+htmlcov/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/

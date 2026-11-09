@@ -1,0 +1,3 @@
+NESTFUL_SOURCE=https://github.com/aaaallleen/NESTFUL (IBM/NESTFUL returned 404 as of 2026-11-08)
+RAGEN_SOURCE=https://github.com/mll-lab-nu/RAGEN
+NOTE=User-linked Kakitan-saikou/RAGENRL is empty/unrelated; using official mll-lab-nu/RAGEN

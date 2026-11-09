@@ -1,0 +1,14 @@
+model_id: ByteDance/Ouro-1.4B
+device: cuda:0
+depth: 2
+limit: 3
+icl_count: 3
+mode: both  # official | interactive | both
+generation:
+  do_sample: false
+  temperature: 0.0
+  # Official JSON lists are long; truncation was the main smoke parse failure mode.
+  max_new_tokens: 1024
+interactive:
+  max_turns: 6
+output_dir: outputs/smoke/nestful

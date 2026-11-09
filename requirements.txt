@@ -1,0 +1,30 @@
+# Task A infrastructure — pinned for Ouro + NESTful scoring + RAGEN Sokoban env.
+# Python: 3.12 (conda env: alc)
+# Ouro HF card still mentions transformers==4.54.1, but that window hits
+# UniversalTransformerCache key_cache AttributeError. Verified working pin from
+# ByteDance/Ouro-1.4B discussion #14: transformers==4.57.1 (merged cache fix).
+# https://huggingface.co/ByteDance/Ouro-1.4B/discussions/14
+
+torch==2.6.0
+transformers==4.57.1
+accelerate>=1.0.0
+sentencepiece
+protobuf
+safetensors
+huggingface_hub
+pyyaml
+omegaconf
+tqdm
+jsonlines
+scikit-learn
+numpy==1.26.4
+matplotlib
+gym==0.26.2
+gymnasium
+gym_sokoban
+setuptools<70.0.0
+einops
+packaging
+
+# Optional: vLLM last release with native Ouro support (always runs full loops; no adaptive exit)
+# vllm==0.26.0

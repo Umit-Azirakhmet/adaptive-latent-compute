@@ -1,0 +1,19 @@
+model_id: ByteDance/Ouro-1.4B
+device: cuda:0
+depth: 2
+seeds: [0, 1, 2]
+max_turn: 5
+max_actions_per_traj: 10
+# Answer-only is more reliable for base Ouro format compliance in smoke tests.
+# Full eval may re-enable think to match RAGEN training defaults.
+enable_think: false
+env:
+  dim_room: [6, 6]
+  num_boxes: 1
+  max_steps: 100
+  search_depth: 10
+generation:
+  do_sample: false
+  temperature: 0.0
+  max_new_tokens: 128
+output_jsonl: outputs/smoke/sokoban.jsonl

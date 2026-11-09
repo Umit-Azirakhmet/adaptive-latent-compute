@@ -1,0 +1,14 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "adaptive-latent-compute"
+version = "0.1.0"
+description = "Task A infrastructure: Ouro inference, NESTful, RAGEN Sokoban evaluation"
+readme = "README.md"
+requires-python = ">=3.10,<3.13"
+dependencies = []
+
+[tool.setuptools.packages.find]
+include = ["alc*"]

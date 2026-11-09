@@ -1,0 +1,13 @@
+model_id: ByteDance/Ouro-1.4B
+device: cuda:2
+depth: 4
+limit: 16
+icl_count: 3
+mode: both
+generation:
+  do_sample: false
+  temperature: 0.0
+  max_new_tokens: 512
+interactive:
+  max_turns: 8
+output_dir: outputs/eval/nestful
