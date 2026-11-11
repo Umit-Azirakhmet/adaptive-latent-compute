@@ -62,13 +62,22 @@ def interactive_turn_schema(
     if not allow_final:
         return tool_call
 
+    # lm-format-enforcer rejects empty schemas (type=None). Enumerate JSON types.
+    any_json_value: Dict[str, Any] = {
+        "anyOf": [
+            {"type": "number"},
+            {"type": "integer"},
+            {"type": "string"},
+            {"type": "boolean"},
+            {"type": "null"},
+            {"type": "object"},
+            {"type": "array"},
+        ]
+    }
     final_answer: Dict[str, Any] = {
         "type": "object",
         "required": ["final_answer"],
-        "properties": {
-            # Any JSON value (number/string/bool/null/object/array).
-            "final_answer": {},
-        },
+        "properties": {"final_answer": any_json_value},
         "additionalProperties": False,
     }
     return {"oneOf": [tool_call, final_answer]}

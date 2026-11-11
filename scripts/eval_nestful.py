@@ -44,10 +44,17 @@ def main() -> None:
     out_dir = Path(cfg.get("output_dir", "outputs/eval/nestful"))
     out_dir.mkdir(parents=True, exist_ok=True)
 
+    constrained = bool(cfg.get("constrained_decoding", False))
+
     if mode in ("official", "both"):
         with JSONLLogger(str(out_dir / "official_turns.jsonl")) as logger:
             preds = run_official_inference(
-                engine, samples, icl_count=int(cfg.get("icl_count", 3)), gen_config=gen, logger=logger
+                engine,
+                samples,
+                icl_count=int(cfg.get("icl_count", 3)),
+                gen_config=gen,
+                logger=logger,
+                constrained_decoding=constrained,
             )
         write_predictions_jsonl(str(out_dir / "official_preds.jsonl"), preds)
         metrics = score_with_official_scorer(preds)
@@ -65,6 +72,7 @@ def main() -> None:
                     max_turns=int(cfg.get("interactive", {}).get("max_turns", 8)),
                     gen_config=gen,
                     logger=logger,
+                    constrained_decoding=constrained,
                 )
                 results.append(
                     {

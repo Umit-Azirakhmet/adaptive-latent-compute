@@ -4,16 +4,16 @@ Library: ``lm-format-enforcer`` (character-level JSON schema FSM → token mask)
 Chosen over Outlines wrappers because it plugs into existing
 ``model.generate(**kwargs)`` without re-wrapping Ouro's ``trust_remote_code``
 model, and works with ``transformers==4.57.1``.
+
+IMPORTANT: Each ``generate()`` call needs a **fresh** TokenEnforcer. The enforcer
+caches prompt/prefix states; reusing one across samples breaks masking.
+We only cache tokenizer preprocessing + compiled schema parsers.
 """
 
 from __future__ import annotations
 
 import importlib.metadata as metadata
-from functools import lru_cache
-from typing import Any, Callable, Dict, List, Optional
-
-from alc.constrained.schemas import schema_fingerprint
-
+from typing import Any, Callable, Dict, List
 
 def library_info() -> Dict[str, str]:
     try:
@@ -32,6 +32,7 @@ def _require_lmfe():
     try:
         from lmformatenforcer import JsonSchemaParser
         from lmformatenforcer.integrations.transformers import (
+            build_token_enforcer_tokenizer_data,
             build_transformers_prefix_allowed_tokens_fn,
         )
     except ImportError as e:  # pragma: no cover
@@ -39,30 +40,36 @@ def _require_lmfe():
             "constrained_decoding requires lm-format-enforcer. "
             "Install with: pip install lm-format-enforcer"
         ) from e
-    return JsonSchemaParser, build_transformers_prefix_allowed_tokens_fn
+    return (
+        JsonSchemaParser,
+        build_token_enforcer_tokenizer_data,
+        build_transformers_prefix_allowed_tokens_fn,
+    )
 
 
-# Cache by (tokenizer id, schema fingerprint). Tokenizer object identity is
-# unstable across reloads, so we key on vocab size + name.
-_PREFIX_FN_CACHE: Dict[str, Callable] = {}
+_TOKENIZER_DATA_CACHE: Dict[str, Any] = {}
+
+
+def _tokenizer_key(tokenizer: Any) -> str:
+    return (
+        f"{getattr(tokenizer, 'name_or_path', type(tokenizer).__name__)}:"
+        f"{getattr(tokenizer, 'vocab_size', '?')}"
+    )
 
 
 def build_prefix_allowed_tokens_fn(
     tokenizer: Any,
     json_schema: Dict[str, Any],
 ) -> Callable[[int, Any], List[int]]:
-    """Return a ``prefix_allowed_tokens_fn`` for ``model.generate``."""
-    JsonSchemaParser, build_fn = _require_lmfe()
-    tok_key = (
-        f"{getattr(tokenizer, 'name_or_path', type(tokenizer).__name__)}:"
-        f"{getattr(tokenizer, 'vocab_size', '?')}"
-    )
-    key = tok_key + "|" + schema_fingerprint(json_schema)
-    if key not in _PREFIX_FN_CACHE:
-        parser = JsonSchemaParser(json_schema)
-        _PREFIX_FN_CACHE[key] = build_fn(tokenizer, parser)
-    return _PREFIX_FN_CACHE[key]
+    """Return a fresh ``prefix_allowed_tokens_fn`` for one ``model.generate`` call."""
+    JsonSchemaParser, build_tok_data, build_fn = _require_lmfe()
+    tok_key = _tokenizer_key(tokenizer)
+    if tok_key not in _TOKENIZER_DATA_CACHE:
+        _TOKENIZER_DATA_CACHE[tok_key] = build_tok_data(tokenizer)
+    # Fresh parser + enforcer every call (both hold mutable prefix state).
+    parser = JsonSchemaParser(json_schema)
+    return build_fn(_TOKENIZER_DATA_CACHE[tok_key], parser)
 
 
 def clear_prefix_fn_cache() -> None:
-    _PREFIX_FN_CACHE.clear()
+    _TOKENIZER_DATA_CACHE.clear()

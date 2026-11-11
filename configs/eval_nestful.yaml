@@ -4,6 +4,7 @@ depth: 3
 limit: 16
 icl_count: 3
 mode: both
+constrained_decoding: false  # optional; see docs/CONSTRAINED_DECODING.md
 generation:
   do_sample: false
   temperature: 0.0

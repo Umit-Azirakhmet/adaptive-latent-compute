@@ -217,6 +217,9 @@ def main() -> None:
     out_dir = out_path.parent / "constrained"
     out_dir.mkdir(parents=True, exist_ok=True)
 
+    from alc.constrained.enforcer import clear_prefix_fn_cache
+
+    clear_prefix_fn_cache()
     print("Library:", library_info(), flush=True)
     print(f"Loading Ouro on {args.device} ...", flush=True)
     engine = OuroEngine(depth=depths[0], device=args.device)
