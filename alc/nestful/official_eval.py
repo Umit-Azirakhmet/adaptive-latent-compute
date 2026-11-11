@@ -32,6 +32,38 @@ from alc.jsonlog.jsonl_logger import JSONLLogger, TurnRecord
 
 OFFICIAL_PARSER_MODEL_NAME = "Hammer2.0-7b"
 
+# Appended inside the upstream Hammer template (before [END OF QUERY]).
+# Keeps the Hammer JSON-list schema for the official scorer; only adds
+# anti-loop / stop guidance needed for Ouro-1.4B base models.
+OURO_OFFICIAL_ADDENDUM = """
+[BEGIN OF EXTRA CONSTRAINTS]
+Your entire answer must be ONE JSON array of tool calls. The first character must be '['.
+Never write explanations, analysis, or 'Okay, let's see' prose.
+Do not emit an empty list []. Emit the minimum non-empty tool sequence (typically 2-6 calls).
+Do not repeat tool calls. Stop immediately after the closing ']'.
+Argument values must be JSON literals only (numbers, strings, booleans, null, objects, arrays).
+Never write expressions like 2/3, 23*5, or 5/6 inside JSON — pass the operands via tool calls instead.
+[END OF EXTRA CONSTRAINTS]
+"""
+
+# Prefill the assistant turn with '[' so decoding continues inside a JSON array.
+# The prefill is prepended to generated_text for the official scorer.
+OURO_ASSISTANT_PREFILL = "["
+
+# Empirically selected for Ouro-1.4B (d=2, n=10 ablations):
+# - anti_loop prompt helps most
+# - stop_strings=[']'] is UNSAFE (fires inside nested list args)
+# - stop_on_complete_json_array stops only when the top-level array closes
+# - avoid strong repetition_penalty (breaks JSON into prose on some samples)
+DEFAULT_OFFICIAL_GEN = {
+    "max_new_tokens": 320,
+    "do_sample": False,
+    "temperature": 0.0,
+    "repetition_penalty": 1.0,
+    "stop_strings": None,
+    "stop_on_complete_json_array": True,
+}
+
 
 @dataclass
 class NestfulSample:
@@ -91,11 +123,19 @@ def _icl_string(icl_count: int = 3) -> str:
     return "".join(parts)
 
 
-def build_official_prompt(sample: NestfulSample, icl_count: int = 3) -> str:
+def build_official_prompt(
+    sample: NestfulSample,
+    icl_count: int = 3,
+    *,
+    anti_loop: bool = True,
+) -> str:
     """Build prompt using upstream Hammer2.0-7b template from PROMPTS.json.
 
     Upstream ``instruct_data_prep.get_instruct_data`` falls back to ``.replace``
     when ``.format`` fails because JSON examples in the template contain braces.
+
+    When ``anti_loop`` is True (default), insert Ouro-specific stop constraints
+    before ``[END OF QUERY]`` without changing the Hammer output schema.
     """
     with open(NESTFUL_PROMPTS, "r", encoding="utf-8") as f:
         prompts = json.load(f)
@@ -103,17 +143,23 @@ def build_official_prompt(sample: NestfulSample, icl_count: int = 3) -> str:
     icl = _icl_string(icl_count)
     tools = json.dumps(sample.tools)
     try:
-        return template.format(
+        prompt = template.format(
             FUNCTION_STR=tools,
             ICL_EXAMPLES=icl,
             QUERY=sample.query,
         )
     except (KeyError, ValueError):
-        return (
+        prompt = (
             template.replace("{FUNCTION_STR}", tools)
             .replace("{ICL_EXAMPLES}", icl)
             .replace("{QUERY}", sample.query)
         )
+    if anti_loop:
+        prompt = prompt.replace(
+            "[END OF QUERY]",
+            OURO_OFFICIAL_ADDENDUM + "\n[END OF QUERY]",
+        )
+    return prompt
 
 
 def score_with_official_scorer(
@@ -122,13 +168,24 @@ def score_with_official_scorer(
     model_name: str = OFFICIAL_PARSER_MODEL_NAME,
     executable_func_dir: Optional[str] = None,
 ) -> Dict[str, Any]:
+    """Run upstream scorer; clear SIGALRM handler afterward (vendor leak)."""
+    import signal
+
     _ensure_nestful_on_path()
     from scorer import calculate_scores, print_result  # type: ignore
 
     executable_func_dir = executable_func_dir or str(NESTFUL_FUNCS)
-    result = calculate_scores(predictions, model_name, executable_func_dir)
-    print_result(result, model_name)
-    return result
+    try:
+        result = calculate_scores(predictions, model_name, executable_func_dir)
+        print_result(result, model_name)
+        return result
+    finally:
+        # Upstream scorer installs SIGALRM and can leave it armed on some paths.
+        try:
+            signal.alarm(0)
+            signal.signal(signal.SIGALRM, signal.SIG_DFL)
+        except Exception:
+            pass
 
 
 def run_official_inference(
@@ -138,28 +195,60 @@ def run_official_inference(
     icl_count: int = 3,
     gen_config: Optional[GenerationConfig] = None,
     logger: Optional[JSONLLogger] = None,
+    constrained_decoding: bool = False,
 ) -> List[Dict[str, Any]]:
-    gen_config = gen_config or GenerationConfig(
-        max_new_tokens=512, do_sample=False, temperature=0.0
-    )
+    """Run official oneshot inference.
+
+    When ``constrained_decoding`` is True, token masks force a valid JSON array
+    of tool-call objects (syntax only). Assistant ``[`` prefill is skipped so the
+    schema owns the opening bracket; the official Hammer scorer is unchanged.
+    """
+    base = dict(DEFAULT_OFFICIAL_GEN)
+    if gen_config is not None:
+        # Caller-supplied fields override defaults.
+        for k, v in gen_config.__dict__.items():
+            base[k] = v
+    if constrained_decoding:
+        from alc.constrained.schemas import official_tool_call_array_schema
+
+        base["constrained_decoding"] = True
+        base["json_schema"] = official_tool_call_array_schema()
+        # Schema completion handles termination; brace-stop is redundant.
+        base["stop_on_complete_json_array"] = False
+    gen_config = GenerationConfig(**{k: v for k, v in base.items() if k in GenerationConfig.__dataclass_fields__})
+
     outputs: List[Dict[str, Any]] = []
     for sample in samples:
-        prompt = build_official_prompt(sample, icl_count=icl_count)
-        result = engine.generate(prompt, gen_config=gen_config)
+        prompt = build_official_prompt(sample, icl_count=icl_count, anti_loop=True)
+        if constrained_decoding:
+            # No '[' prefill: constrained decoding must emit the full array.
+            prompt_pref = prompt
+            result = engine.generate(prompt_pref, gen_config=gen_config)
+            generated_text = result.text
+            prefill_used = ""
+        else:
+            # Force JSON-array mode via assistant prefill (not post-hoc repair).
+            prompt_pref = prompt + OURO_ASSISTANT_PREFILL
+            result = engine.generate(prompt_pref, gen_config=gen_config)
+            generated_text = OURO_ASSISTANT_PREFILL + result.text
+            prefill_used = OURO_ASSISTANT_PREFILL
         # Match upstream eval.py serialization for scorer compatibility.
         row = {
             "sample_id": sample.sample_id,
-            "input": prompt,
+            "input": prompt_pref,
             "output": json.dumps(sample.gold_output),
             "gold_answer": json.dumps(sample.gold_answer),
             "tools": json.dumps(sample.tools),
-            "generated_text": result.text,
+            "generated_text": generated_text,
             "actual_model": engine.model_id,
             "parser_model_name": OFFICIAL_PARSER_MODEL_NAME,
             "depth": result.depth,
             "latency_s": result.latency_s,
             "generated_tokens": result.generated_tokens,
+            "prompt_tokens": result.prompt_tokens,
             "compute": result.compute,
+            "assistant_prefill": prefill_used,
+            "constrained_decoding": constrained_decoding,
         }
         outputs.append(row)
         if logger is not None:
@@ -179,7 +268,11 @@ def run_official_inference(
                     compute=result.compute,
                     prompt_tokens=result.prompt_tokens,
                     metric_family="nestful_official",
-                    meta={"mode": "official_oneshot", "parser_model_name": OFFICIAL_PARSER_MODEL_NAME},
+                    meta={
+                        "mode": "official_oneshot",
+                        "parser_model_name": OFFICIAL_PARSER_MODEL_NAME,
+                        "constrained_decoding": constrained_decoding,
+                    },
                 )
             )
     return outputs

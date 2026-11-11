@@ -3,36 +3,54 @@
 This is intentionally separate from the official oneshot NESTful evaluation.
 Metrics here are labeled ``metric_family=nestful_interactive`` and must not be
 mixed with official scorer numbers.
+
+Root-cause note (Ouro-1.4B): showing full nested ICL sequences taught the model
+to skip tools and emit final_answer immediately. This adapter uses format-only
+single-object examples and asks for the next tool call only.
 """
 
 from __future__ import annotations
 
 import json
-import re
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional
 
 from alc.nestful.executor import execute_one_call
-from alc.nestful.official_eval import NestfulSample, _icl_string
+from alc.nestful.format_utils import parse_interactive_object
+from alc.nestful.official_eval import NestfulSample
 from alc.ouro.inference import GenerationConfig, OuroEngine
 from alc.jsonlog.jsonl_logger import JSONLLogger, TurnRecord
 
 
-INTERACTIVE_SYSTEM = """You are a tool-using assistant solving a nested API-call task.
-Emit EXACTLY ONE JSON object per turn and nothing else.
+INTERACTIVE_SYSTEM = """You are a tool-using assistant for nested API calls.
+Each turn, emit EXACTLY ONE compact single-line JSON object and nothing else.
+No markdown, no prose, no role tags, no extra lines after the JSON.
 
-Turn protocol:
-1. First turn and subsequent tool turns MUST be a single tool call:
-   {"name": "func_name", "arguments": {"arg": value}, "label": "$var_k"}
-2. After you receive tool feedback, you may issue another tool call, OR
-   only when the nested computation is complete emit:
-   {"final_answer": <value>}
+Allowed objects:
+1) Tool call: {"name":"func","arguments":{...},"label":"$var_k"}
+2) Final answer: {"final_answer": <value>}  — ONLY after you have received tool feedback.
 
-Hard rules:
-- Do NOT emit final_answer on the first turn.
-- Do NOT emit a JSON list; one object only.
-- Do NOT wrap the JSON in markdown fences.
+Rules:
+- Turn 1 MUST be a tool call (never final_answer).
+- Do NOT emit a JSON array / list of calls.
+- Use only valid JSON literals (numbers, strings, booleans, null, objects, arrays). Never write bare expressions like 2/3.
+- Arguments that reuse prior results must use "$var_k.field$" strings.
+- Prefer tools from the provided catalog.
+
+Format demos (unrelated to the current query):
+Tool call: {"name":"add","arguments":{"arg_0":1,"arg_1":2},"label":"$var_1"}
+Next tool call: {"name":"multiply","arguments":{"arg_0":"$var_1.result$","arg_1":3},"label":"$var_2"}
+Final (only after feedback): {"final_answer":6}
 """
+
+DEFAULT_INTERACTIVE_GEN = {
+    "max_new_tokens": 192,
+    "do_sample": False,
+    "temperature": 0.0,
+    "repetition_penalty": 1.0,
+    # Do NOT stop on '}' — it truncates mid-object before label/closing.
+    "stop_strings": None,
+}
 
 
 @dataclass
@@ -44,21 +62,8 @@ class InteractiveEpisodeResult:
     turns: int
     history: List[Dict[str, Any]] = field(default_factory=list)
     metric_family: str = "nestful_interactive"
-
-
-def _extract_json_object(text: str) -> Optional[Dict[str, Any]]:
-    text = text.strip()
-    text = re.sub(r"```json|```", "", text).strip()
-    # Prefer first {...} block.
-    start = text.find("{")
-    end = text.rfind("}")
-    if start < 0 or end < 0 or end <= start:
-        return None
-    try:
-        obj = json.loads(text[start : end + 1])
-        return obj if isinstance(obj, dict) else None
-    except Exception:
-        return None
+    tool_calls: int = 0
+    premature_finals: int = 0
 
 
 def answers_match(pred: Any, gold: Any) -> bool:
@@ -75,21 +80,50 @@ def answers_match(pred: Any, gold: Any) -> bool:
 def build_interactive_messages(
     sample: NestfulSample,
     history: List[Dict[str, Any]],
-    icl_count: int = 2,
 ) -> List[Dict[str, str]]:
     tools_str = json.dumps(sample.tools)
-    user = (
-        f"Available tools:\n{tools_str}\n\n"
-        f"Examples of nested tool sequences (for format only):\n{_icl_string(icl_count)}\n\n"
-        f"User query:\n{sample.query}\n"
-    )
+    if not history:
+        user = (
+            f"Tools (JSON):\n{tools_str}\n\n"
+            f"Query:\n{sample.query}\n\n"
+            "Emit ONLY your first tool call JSON object now."
+        )
+    else:
+        last = history[-1]
+        user = (
+            f"Tool feedback: {json.dumps(last['feedback'])}\n\n"
+            "If more tools are needed, emit the next tool call JSON object. "
+            "If the nested computation is complete, emit {\"final_answer\": <value>}."
+        )
     messages = [
         {"role": "system", "content": INTERACTIVE_SYSTEM},
         {"role": "user", "content": user},
     ]
-    for h in history:
-        messages.append({"role": "assistant", "content": json.dumps(h["action"])})
-        messages.append({"role": "user", "content": f"Tool feedback: {json.dumps(h['feedback'])}"})
+    # Include prior assistant actions for multi-turn continuity (compact).
+    # Rebuild as alternating history after the initial user message when needed.
+    if history:
+        # Reconstruct: system + initial query + prior turns.
+        first_user = (
+            f"Tools (JSON):\n{tools_str}\n\n"
+            f"Query:\n{sample.query}\n\n"
+            "Emit ONLY your first tool call JSON object now."
+        )
+        messages = [
+            {"role": "system", "content": INTERACTIVE_SYSTEM},
+            {"role": "user", "content": first_user},
+        ]
+        for h in history:
+            messages.append({"role": "assistant", "content": json.dumps(h["action"])})
+            messages.append(
+                {
+                    "role": "user",
+                    "content": (
+                        f"Tool feedback: {json.dumps(h['feedback'])}\n\n"
+                        "If more tools are needed, emit the next tool call JSON object. "
+                        "If the nested computation is complete, emit {\"final_answer\": <value>}."
+                    ),
+                }
+            )
     return messages
 
 
@@ -100,31 +134,46 @@ def run_interactive_episode(
     max_turns: int = 8,
     gen_config: Optional[GenerationConfig] = None,
     logger: Optional[JSONLLogger] = None,
-    icl_count: int = 2,
+    icl_count: int = 0,  # retained for CLI compat; unused (format demos are fixed)
+    constrained_decoding: bool = False,
 ) -> InteractiveEpisodeResult:
-    gen_config = gen_config or GenerationConfig(
-        max_new_tokens=256, do_sample=False, temperature=0.0
-    )
+    del icl_count  # format demos replace nested ICL sequences
+    base_kwargs = dict(DEFAULT_INTERACTIVE_GEN)
+    if gen_config is not None:
+        for k, v in gen_config.__dict__.items():
+            base_kwargs[k] = v
     history: List[Dict[str, Any]] = []
     variable_map: Dict[str, Dict[str, Any]] = {}
     predicted_answer = None
     success = False
+    tool_calls = 0
+    premature_finals = 0
 
     for turn in range(max_turns):
-        messages = build_interactive_messages(sample, history, icl_count=icl_count)
+        messages = build_interactive_messages(sample, history)
+        turn_kwargs = dict(base_kwargs)
+        if constrained_decoding:
+            from alc.constrained.schemas import interactive_turn_schema
+
+            # Protocol: final_answer only after ≥1 successful tool call.
+            turn_kwargs["constrained_decoding"] = True
+            turn_kwargs["json_schema"] = interactive_turn_schema(
+                sample.tools, allow_final=(tool_calls > 0)
+            )
+        gen_config = GenerationConfig(
+            **{k: v for k, v in turn_kwargs.items() if k in GenerationConfig.__dataclass_fields__}
+        )
         result = engine.generate_turn(messages, gen_config=gen_config)
-        action_obj = _extract_json_object(result.text) or {"raw": result.text}
+        kind, parsed = parse_interactive_object(result.text)
+        action_obj: Dict[str, Any] = parsed if parsed is not None else {"raw": result.text}
         feedback: Dict[str, Any]
         reward = 0.0
         done = False
 
-        if "final_answer" in action_obj:
-            # Reject premature finals before any successful tool use.
-            used_tools = any(
-                isinstance(h.get("feedback"), dict) and h["feedback"].get("status") == "ok"
-                for h in history
-            )
+        if kind == "final_answer":
+            used_tools = tool_calls > 0
             if not used_tools:
+                premature_finals += 1
                 feedback = {
                     "status": "protocol_error",
                     "error": "final_answer before any tool call; issue a tool call first",
@@ -136,7 +185,7 @@ def run_interactive_episode(
                 feedback = {"status": "final", "success": success}
                 reward = 1.0 if success else 0.0
                 done = True
-        elif "name" in action_obj and "arguments" in action_obj and "label" in action_obj:
+        elif kind == "tool_call":
             res, variable_map, err = execute_one_call(
                 action_obj, sample.tools, variable_map
             )
@@ -144,16 +193,27 @@ def run_interactive_episode(
                 feedback = {"status": "error", "error": err}
                 reward = -0.1
             else:
+                tool_calls += 1
                 feedback = {
                     "status": "ok",
                     "label": action_obj["label"],
                     "result": res,
                 }
         else:
-            feedback = {"status": "parse_error", "raw": result.text}
+            feedback = {"status": "parse_error", "raw": result.text, "kind": kind}
             reward = -0.1
 
-        history.append({"action": action_obj, "feedback": feedback, "reward": reward})
+        history.append(
+            {
+                "action": action_obj,
+                "feedback": feedback,
+                "reward": reward,
+                "latency_s": result.latency_s,
+                "generated_tokens": result.generated_tokens,
+                "prompt_tokens": result.prompt_tokens,
+                "flops_estimate": (result.compute or {}).get("flops_estimate"),
+            }
+        )
         if logger is not None:
             logger.log(
                 TurnRecord(
@@ -172,6 +232,10 @@ def run_interactive_episode(
                     prompt_tokens=result.prompt_tokens,
                     metric_family="nestful_interactive",
                     episode_done=done,
+                    meta={
+                        "kind": kind,
+                        "constrained_decoding": constrained_decoding,
+                    },
                 )
             )
         if done:
@@ -184,4 +248,6 @@ def run_interactive_episode(
         gold_answer=sample.gold_answer,
         turns=len(history),
         history=history,
+        tool_calls=tool_calls,
+        premature_finals=premature_finals,
     )

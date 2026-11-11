@@ -36,6 +36,13 @@ class GenerationConfig:
     do_sample: bool = False
     repetition_penalty: float = 1.0
     stop_strings: Optional[List[str]] = None
+    # When True, stop once a top-level JSON array in the generated suffix closes.
+    # Safer than stop_strings=[']'] which can fire inside nested lists.
+    stop_on_complete_json_array: bool = False
+    # True constrained decoding via lm-format-enforcer (token masking).
+    # When enabled, ``json_schema`` must be set. Does not change recurrent depth.
+    constrained_decoding: bool = False
+    json_schema: Optional[Dict[str, Any]] = None
 
 
 @dataclass
@@ -121,6 +128,11 @@ class OuroEngine:
             kwargs["do_sample"] = False
             kwargs["temperature"] = None
             kwargs["top_p"] = None
+        # Optional decoding stops. Prefer stop_on_complete_json_array for NESTful
+        # official lists; raw stop_strings=[']'] can fire inside nested arrays.
+        if gen.stop_strings:
+            kwargs["stop_strings"] = list(gen.stop_strings)
+            kwargs["tokenizer"] = self.tokenizer
         return kwargs
 
     @torch.inference_mode()
@@ -149,10 +161,38 @@ class OuroEngine:
         inputs = {k: v.to(self.device) for k, v in inputs.items()}
         prompt_tokens = int(inputs["input_ids"].shape[-1])
 
+        gen_kwargs = self._build_generate_kwargs(gen_config)
+        constrained_meta: Dict[str, Any] = {
+            "constrained_decoding": bool(gen_config.constrained_decoding),
+        }
+        if gen_config.constrained_decoding:
+            if not gen_config.json_schema:
+                raise ValueError(
+                    "GenerationConfig.constrained_decoding=True requires json_schema"
+                )
+            from alc.constrained.enforcer import (
+                build_prefix_allowed_tokens_fn,
+                library_info,
+            )
+
+            gen_kwargs["prefix_allowed_tokens_fn"] = build_prefix_allowed_tokens_fn(
+                self.tokenizer, gen_config.json_schema
+            )
+            constrained_meta.update(library_info())
+            constrained_meta["schema_keys"] = sorted(gen_config.json_schema.keys())
+        if gen_config.stop_on_complete_json_array:
+            from transformers import StoppingCriteriaList
+
+            from alc.nestful.stopping import make_json_array_stopping_criteria
+
+            gen_kwargs["stopping_criteria"] = StoppingCriteriaList(
+                make_json_array_stopping_criteria(self.tokenizer, prompt_tokens)
+            )
+
         if self.device.startswith("cuda"):
             torch.cuda.synchronize(self.device)
         t0 = time.perf_counter()
-        out = self.model.generate(**inputs, **self._build_generate_kwargs(gen_config))
+        out = self.model.generate(**inputs, **gen_kwargs)
         if self.device.startswith("cuda"):
             torch.cuda.synchronize(self.device)
         latency = time.perf_counter() - t0
@@ -167,7 +207,8 @@ class OuroEngine:
             latency_s=latency,
             notes=(
                 f"model={self.model_id}; total_ut_steps={self.model.config.total_ut_steps}; "
-                f"early_exit_threshold={getattr(self.model.config, 'early_exit_threshold', None)}"
+                f"early_exit_threshold={getattr(self.model.config, 'early_exit_threshold', None)}; "
+                f"constrained_decoding={bool(gen_config.constrained_decoding)}"
             ),
         )
         return InferenceResult(
@@ -178,7 +219,7 @@ class OuroEngine:
             latency_s=latency,
             compute=compute.to_dict(),
             raw_ids=gen_ids.tolist(),
-            meta={"prompt": text_prompt},
+            meta={"prompt": text_prompt, **constrained_meta},
         )
 
     def generate_turn(

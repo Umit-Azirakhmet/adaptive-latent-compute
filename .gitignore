@@ -11,7 +11,8 @@ build/
 .venv/
 venv/
 
-# Env / secrets
+# Env / secrets / local environments
+.conda/
 .env
 .env.*
 !.env.example
@@ -28,6 +29,7 @@ outputs/
 results/
 runs/
 logs/
+wandb/
 *.jsonl
 !configs/**/*.jsonl
 smoke_results/
@@ -37,6 +39,7 @@ eval_results/
 .cache/
 hf_cache/
 models/
+checkpoints/
 *.bin
 *.safetensors
 *.pt
@@ -44,6 +47,7 @@ models/
 *.ckpt
 
 # Vendor checkouts are cloned via scripts/bootstrap_vendors.sh (keep pins only)
+third_party/*
 third_party/NESTFUL/
 third_party/RAGEN/
 !third_party/README.md

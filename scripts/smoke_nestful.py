@@ -20,7 +20,8 @@ from alc.nestful.official_eval import (
     score_with_official_scorer,
     write_predictions_jsonl,
 )
-from alc.nestful.interactive import run_interactive_episode
+from alc.nestful.interactive import DEFAULT_INTERACTIVE_GEN, run_interactive_episode
+from alc.nestful.official_eval import DEFAULT_OFFICIAL_GEN
 from alc.ouro.inference import GenerationConfig, OuroEngine
 
 
@@ -35,13 +36,22 @@ def main() -> None:
 
     device = args.device or cfg.get("device", "cuda:2")
     engine = OuroEngine(model_id=cfg["model_id"], depth=int(cfg["depth"]), device=device)
-    gen = GenerationConfig(**cfg.get("generation", {}))
+    # Prefer YAML overrides; fall back to validated official defaults.
+    gen_kwargs = dict(DEFAULT_OFFICIAL_GEN)
+    gen_kwargs.update(cfg.get("generation") or {})
+    gen = GenerationConfig(**gen_kwargs)
     samples = load_nestful_samples(limit=int(cfg.get("limit", 3)))
     out_dir = Path(cfg.get("output_dir", "outputs/smoke/nestful"))
     out_dir.mkdir(parents=True, exist_ok=True)
     mode = cfg.get("mode", "both")
+    for stale in ("official_turns.jsonl", "interactive_turns.jsonl"):
+        p = out_dir / stale
+        if p.exists():
+            p.unlink()
 
     summary = {"official": None, "interactive": None}
+
+    constrained = bool(cfg.get("constrained_decoding", False))
 
     if mode in ("official", "both"):
         with JSONLLogger(str(out_dir / "official_turns.jsonl")) as logger:
@@ -51,6 +61,7 @@ def main() -> None:
                 icl_count=int(cfg.get("icl_count", 3)),
                 gen_config=gen,
                 logger=logger,
+                constrained_decoding=constrained,
             )
         pred_path = write_predictions_jsonl(str(out_dir / "official_preds.jsonl"), preds)
         metrics = score_with_official_scorer(preds)
@@ -62,16 +73,17 @@ def main() -> None:
         inter_results = []
         with JSONLLogger(str(out_dir / "interactive_turns.jsonl")) as logger:
             for sample in samples:
+                inter_kwargs = dict(DEFAULT_INTERACTIVE_GEN)
+                inter_cfg = cfg.get("interactive") or {}
+                if "max_new_tokens" in inter_cfg:
+                    inter_kwargs["max_new_tokens"] = inter_cfg["max_new_tokens"]
                 ep = run_interactive_episode(
                     engine,
                     sample,
-                    max_turns=int(cfg.get("interactive", {}).get("max_turns", 6)),
-                    gen_config=GenerationConfig(
-                        max_new_tokens=min(gen.max_new_tokens, 256),
-                        do_sample=gen.do_sample,
-                        temperature=gen.temperature,
-                    ),
+                    max_turns=int(inter_cfg.get("max_turns", 6)),
+                    gen_config=GenerationConfig(**inter_kwargs),
                     logger=logger,
+                    constrained_decoding=constrained,
                 )
                 inter_results.append(
                     {

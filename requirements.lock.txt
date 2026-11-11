@@ -68,3 +68,7 @@ tzdata==2026.6
 urllib3==2.8.0
 wheel==0.48.0
 # Install project separately: pip install -e .
+lm-format-enforcer==0.11.3
+pydantic==2.14.3
+pydantic_core==2.50.4
+annotated-types==0.8.0

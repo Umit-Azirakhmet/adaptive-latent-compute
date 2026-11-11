@@ -25,6 +25,9 @@ gym_sokoban
 setuptools<70.0.0
 einops
 packaging
+# True constrained decoding for NESTful (optional; transformers prefix_allowed_tokens_fn)
+lm-format-enforcer>=0.10.0
+pydantic>=2.0
 
 # Optional: vLLM last release with native Ouro support (always runs full loops; no adaptive exit)
 # vllm==0.26.0

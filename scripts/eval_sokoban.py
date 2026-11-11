@@ -37,13 +37,15 @@ def main() -> None:
     out_path = cfg.get("output_jsonl", "outputs/eval/sokoban.jsonl")
     episodes = []
     with JSONLLogger(out_path) as logger:
-        for seed in cfg.get("seeds", list(range(8))):
+        for seed in cfg.get("seeds", [15, 22, 40, 46, 1, 6, 3, 4]):
             ep = run_sokoban_episode(
                 engine,
                 seed=int(seed),
                 max_turn=int(cfg.get("max_turn", 5)),
                 max_actions_per_traj=int(cfg.get("max_actions_per_traj", 10)),
-                enable_think=bool(cfg.get("enable_think", True)),
+                max_actions_per_turn=int(cfg.get("max_actions_per_turn", 2)),
+                enable_think=bool(cfg.get("enable_think", False)),
+                use_answer_prefill=bool(cfg.get("use_answer_prefill", True)),
                 gen_config=gen,
                 logger=logger,
                 env_kwargs=env_cfg,
@@ -56,13 +58,23 @@ def main() -> None:
                     "total_reward": ep.total_reward,
                     "turns": ep.turns,
                     "num_actions": ep.num_actions,
+                    "valid_action_turns": ep.valid_action_turns,
+                    "total_latency_s": ep.total_latency_s,
+                    "total_flops_estimate": ep.total_flops_estimate,
                 }
             )
 
+    n = max(1, len(episodes))
+    turns = sum(e["turns"] for e in episodes)
+    valid_turns = sum(e["valid_action_turns"] for e in episodes)
     summary = {
         "n": len(episodes),
-        "success_rate": sum(e["success"] for e in episodes) / max(1, len(episodes)),
-        "mean_reward": sum(e["total_reward"] for e in episodes) / max(1, len(episodes)),
+        "success_rate": sum(e["success"] for e in episodes) / n,
+        "valid_action_rate": valid_turns / max(1, turns),
+        "mean_steps": sum(e["num_actions"] for e in episodes) / n,
+        "mean_latency_s": sum(e["total_latency_s"] for e in episodes) / n,
+        "mean_flops_estimate": sum(e["total_flops_estimate"] for e in episodes) / n,
+        "mean_reward": sum(e["total_reward"] for e in episodes) / n,
         "episodes": episodes,
         "metric_family": "ragen_sokoban",
     }
