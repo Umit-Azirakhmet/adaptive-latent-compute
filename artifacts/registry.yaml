@@ -1,7 +1,7 @@
 # Cross-study hand-offs (master plan Appendix A.7). Set status: ready only when done.
 # Adapters live under model_root/adapters (configs/common/paths.yaml); load with alc.models.load_policy(name).
-ouro_sft:          {owner: Akash, path: /backup/users/achowd10/models/adapters/ouro_sft, load: "load_policy('ouro_sft')", status: planned}
-qwen_sft:          {owner: Akash, path: /backup/users/achowd10/models/adapters/qwen_sft, load: "load_policy('qwen_sft')", status: planned, note: "trained on the A100 (spec: Vlad, 3090 #1); same recipe"}
+ouro_sft:          {owner: Akash, path: /backup/users/achowd10/models/adapters/ouro_sft, load: "load_policy('ouro_sft', depth=4)", status: ready, g1_val: "Sokoban-easy 66.8%, NESTful-2 75.4% @d=4"}
+qwen_sft:          {owner: Akash, path: /backup/users/achowd10/models/adapters/qwen_sft, load: "load_policy('qwen_sft')", status: ready, g1_val: "Sokoban-easy 52.8%, NESTful-2 73.8%", note: "trained on the A100 (spec: Vlad, 3090 #1); same recipe; <|im_end|> not learned (DECISIONS D18)"}
 eval_splits:       {owner: Akash, path: configs/common/eval_splits.yaml, status: ready}
 sft_data:          {owner: Akash, path: outputs/data/sft/manifest.json, status: ready}
 sft_config:        {owner: Akash, path: configs/common/sft.yaml, status: ready}

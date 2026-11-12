@@ -1,0 +1,45 @@
+{
+  "run_id": "c0_ouro_sft_sokoban_easy_val_d3",
+  "policy": "ouro_sft",
+  "family": "ouro",
+  "env": "sokoban_easy",
+  "split": "val",
+  "depth": 3,
+  "gpu": "NVIDIA A100 80GB PCIe",
+  "metric_family": "ragen_sokoban",
+  "adapter": "/backup/users/achowd10/models/adapters/ouro_sft",
+  "n_episodes": 500,
+  "success_rate": 0.602,
+  "success_ci95": [
+    0.558,
+    0.644
+  ],
+  "valid_format_rate": 1.0,
+  "per_turn_accuracy": 0.3289902280130293,
+  "per_turn_accuracy_by_type": {
+    "dependency": {
+      "acc": 0.8916876574307305,
+      "n": 397
+    },
+    "planning": {
+      "acc": 0.508,
+      "n": 500
+    },
+    "recovery": {
+      "acc": 0.11695278969957082,
+      "n": 1864
+    },
+    "routine": {
+      "acc": 0.5954692556634305,
+      "n": 309
+    }
+  },
+  "mean_turns": 6.14,
+  "mean_tokens_gen": 24.56,
+  "mean_tokens_prefill": 3822.872,
+  "mean_flops": 28475726663614.465,
+  "mean_latency_s": 5.720071350973099,
+  "mean_C_compute": 0.75,
+  "echo_trap_rate": 0.092,
+  "wall_time_s": 2910.119824409485
+}

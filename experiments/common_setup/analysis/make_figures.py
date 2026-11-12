@@ -86,7 +86,7 @@ def fig_depth():
         ax.text(x, r["layer_forward_calls"], str(r["layer_forward_calls"]), ha="center", va="bottom", fontsize=7)
     ax.set_xlabel("Configured depth d (loops)")
     ax.set_ylabel(f"Decoder-layer forwards\n({d['generated_tokens']}-token generation)")
-    ax.set_title("Hooked layer forwards = 24 layers × forwards × d")
+    ax.set_title("Layer forwards (24 × forwards × d)")
     ax.set_xticks(ds)
     ax = axes[1]
     ax.errorbar(ds, [1000 * r["latency_mean_s"] for r in rows], yerr=[1000 * r["latency_std_s"] for r in rows],
@@ -96,7 +96,7 @@ def fig_depth():
     ax.axhline(1000 * d["qwen"]["latency_mean_s"], color=QWEN, ls="--", lw=1.2, label="Qwen3-1.7B")
     ax.set_xlabel("Configured depth d (loops)")
     ax.set_ylabel("Latency per call (ms)")
-    ax.set_title(f"Generate latency ({d['n_repeats']} repeats, {d['gpu'].replace('NVIDIA ', '')})")
+    ax.set_title(f"Latency, 16 tok ({d['n_repeats']} reps, {d['gpu'].replace('NVIDIA ', '').replace(' 80GB PCIe', '')})")
     ax.set_xticks(ds)
     ax.set_ylim(bottom=0)
     ax.legend(frameon=False, loc="upper left")

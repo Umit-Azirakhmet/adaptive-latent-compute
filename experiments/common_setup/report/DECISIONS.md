@@ -12,8 +12,8 @@ Owner: Akash · Branch: `stage0-common-setup` · Spec: `designs_to_do/01_common_
 - [x] `OuroEngine`: gate mode, `logprobs(per_loop)`, `first_loop_state`, depth-switch unit test
 - [x] `QwenEngine` (`alc/qwen/`; depth ignored, per_loop / first_loop_state raise)
 - [x] Checker, reference paths, perturbed states, turn labeler
-- [ ] SFT data builders + SFT script → `ouro_sft`, `qwen_sft`
-- [ ] G1 evaluation (val, greedy)
+- [x] SFT data builders + SFT script → `ouro_sft`, `qwen_sft`
+- [x] G1 evaluation (val, greedy) — PASSED (D19)
 - [ ] Common-setup report + README
 
 ## Decisions and deviations
@@ -106,3 +106,32 @@ Each entry: **what** · **why** · **what I chose**.
   (bytes → UTF-8 with backslash escapes, numpy → list, set → sorted list, else `str`). Output is byte-identical for
   JSON-native values, so SFT prompts (built from gold replays) are unchanged. Test: `tests/test_interactive_feedback.py`.
 - The failed conditions were re-run after the fix (`outputs/common_setup/g1_*_base_rerun.log`).
+
+## D18 — Qwen3-1.7B-Base never learns to emit `<|im_end|>` under LoRA (open issue)
+- **What:** Qwen's SFT loss plateaus at ~0.50 nats/action token vs ~0.065 for Ouro (last-50-step means).
+  Per-token diagnosis on 64 training examples (post-SFT): Qwen's CE on `<|im_end|>` is **7.74 nats** (every
+  example ends with it); its other action tokens are close to Ouro's (e.g. NESTful 0.39 incl. im_end vs Ouro 0.06).
+  Qwen3-*Base* was never trained on the ChatML turn-end token, its (tied) embedding row is effectively untrained,
+  and LoRA on attention/MLP projections cannot move it enough. Ouro's `<|im_end|>` loss is low.
+- **Impact on G1: none** — generation stops on `</answer>` (Sokoban) and the complete-JSON-object stopper
+  (NESTful), so Qwen's actions are valid (100 % valid format). **Impact on RL:** `logprobs()` of an action that
+  includes `<|im_end|>` carries a ≈ −7.7 constant for Qwen; fine for ratios of the same token but distorts
+  sequence-level log-probs/KL if compared across models.
+- **Chosen (for now):** keep the adapter (G1 passes); flag in the registry. **Proposed fix** (not applied, needs a
+  2 h re-train): add `trainable_token_indices={"embed_tokens": [<|im_end|> id]}` (peft 0.17) for Qwen, or exclude the
+  turn-end token from RL log-probs for both models. Decision left to Vlad (trainer owner).
+
+## D19 — G1 result: PASSED (val split, greedy, full val sets: 500 Sokoban-easy seeds, 61 NESTful 2-call)
+- Ouro-SFT d=4: Sokoban-easy **66.8 %** [62.8, 70.8], NESTful-2 **75.4 %** [63.9, 85.2];
+  Qwen-SFT: **52.8 %** [48.4, 57.0] and **73.8 %** [62.3, 83.6]. Both far above the 5–10 % bar. Test split untouched.
+- Ouro d=1 fails after SFT (0 % on both, Sokoban valid format 0.2 %): SFT trained only at d=4 (spec), and Ouro's
+  first loop does not produce a usable format. Not a G1 criterion; relevant for RQ1/RQ3 (d=1 is not a viable exit).
+- Latency is reported from a separate clean pass (idle GPU, first 50 val instances per condition,
+  `results/g1_latency/`) because the full evals ran concurrently with SFT training and with each other.
+
+## D20 — Run bookkeeping
+- The VSCode session dropped overnight; the session-owned SFT chain died with it after Ouro finished (Qwen at step 31).
+  `scripts/overnight_pipeline.sh` (detached) re-ran Qwen SFT from scratch; the partial run was discarded.
+- `ALC_CARD.json.git_commit` is read when the adapter is saved (`0598e36` for both). Ouro's training process started at 22:41 at `c0412b9`; `git diff c0412b9 0598e36` is empty for
+  `alc/sft`, `alc/ouro`, `alc/qwen`, `alc/engine_base.py`, `alc/interfaces`, `run_sft.py` and `configs/common/sft.yaml`,
+  so the recorded commit reproduces the training code.
