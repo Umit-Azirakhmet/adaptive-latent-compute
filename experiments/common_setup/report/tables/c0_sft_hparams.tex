@@ -1,0 +1,18 @@
+\begin{tabular}{lp{11cm}}
+\toprule
+Setting & Value \\
+\midrule
+LoRA & r=16, $\alpha$=32, dropout 0.05 \\
+Targets & q\_proj, k\_proj, v\_proj, o\_proj, gate\_proj, up\_proj, down\_proj \\
+Optimizer & AdamW, lr 0.0001, cosine, warmup 0.03, wd 0.0, clip 1.0 \\
+Batch & 16 examples/step, 1 epoch, max len 4096 \\
+Precision & bf16 weights, fp32 adapters, grad. checkpointing \\
+Ouro depth & d=4, exit gate off (final-loop logits) \\
+Data: Sokoban & 6422 turns, 1000 traj. (500/350/150), 142 with recovery \\
+Data: NESTful & 6941 turns, 1301 train seqs, 185 with recovery \\
+Dropped (>4096 tok) & 47 \\
+Loss & CE on action tokens only \\
+ouro\_sft run & 833 steps, 5.14 GPU-h (A100 80GB PCIe), final loss (last 50) 0.0652 \\
+qwen\_sft run & 833 steps, 1.88 GPU-h (A100 80GB PCIe), final loss (last 50) 0.4986 \\
+\bottomrule
+\end{tabular}

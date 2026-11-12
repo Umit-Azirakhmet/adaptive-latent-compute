@@ -8,3 +8,5 @@
 - {planned: "Official array stopper fix", done: "first closed top-level array, prefill-aware; text cut there", why: "the stopper never fired with the '[' prefill (D4)"}
 - {planned: "Tool timeouts via subprocess/pool", done: "subprocess worker pool; module re-executed per call", why: "thread-safe; some tools seed an RNG at import (D6, D14)"}
 - {planned: "Latency from G1 runs", done: "latency re-measured on an idle GPU (subset)", why: "base-model G1 runs shared the GPU with SFT training"}
+- {planned: "Tool feedback serialised with json.dumps", done: "json.dumps with a fallback (bytes, numpy, sets)", why: "bytes-returning tools crashed the base G1 NESTful runs; re-run after the fix (D17)"}
+- {planned: "Identical LoRA recipe for both models", done: "kept; Qwen does not learn <|im_end|> (CE 7.7 nats)", why: "untrained turn-end row in Qwen3-Base; stoppers make G1 unaffected; fix proposed for RL (D18)"}

@@ -7,6 +7,10 @@ Sokoban (RAGEN) and NESTful tool use. Plans: `designs_to_do/` (00 master plan, 0
 Stage 0–1 (common setup + SFT) status, decisions and verification:
 `experiments/common_setup/report/` (`DECISIONS.md`, `VERIFY.md`, `common_setup_report.pdf`).
 
+**Status: G1 passed** (val, greedy): `ouro_sft` d=4 — Sokoban-easy 66.8 %, NESTful-2 75.4 %;
+`qwen_sft` — 52.8 %, 73.8 %. Both adapters are `status: ready` in `artifacts/registry.yaml`.
+Known caveats: Ouro d=1 is unusable after SFT; Qwen does not emit `<|im_end|>` (DECISIONS D18).
+
 ## 1. Environment
 
 ```bash

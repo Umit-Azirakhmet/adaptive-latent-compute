@@ -149,7 +149,7 @@ def fig_sft_success(g1):
         return
     fig, axes = plt.subplots(1, 2, figsize=(7, 2.6), sharey=False)
     for ax, env, title in ((axes[0], "sokoban_easy", "Sokoban easy (val)"), (axes[1], "nestful_2", "NESTful 2-call (val, interactive)")):
-        groups = [("Ouro d=1", "ouro", 1), ("Ouro d=2", "ouro", 2), ("Ouro d=3", "ouro", 3), ("Ouro d=4", "ouro", 4),
+        groups = [("Ouro\nd=1", "ouro", 1), ("Ouro\nd=2", "ouro", 2), ("Ouro\nd=3", "ouro", 3), ("Ouro\nd=4", "ouro", 4),
                   ("Qwen", "qwen", None)]
         w = 0.38
         for i, (lab, fam, d) in enumerate(groups):
@@ -174,7 +174,7 @@ def fig_sft_success(g1):
 
     axes[0].legend(handles=[Patch(facecolor="white", edgecolor="#555", hatch="////", label="before SFT (base)"),
                             Patch(facecolor="#555", label="after SFT")], frameon=False, loc="upper left")
-    fig.text(0.5, -0.04, "Error bars: 95% bootstrap CI over val instances. Dotted line: G1 threshold (10%).",
+    fig.text(0.5, -0.10, "Error bars: 95% bootstrap CI over val instances. Dotted line: G1 threshold (10%).",
              ha="center", fontsize=7)
     save(fig, "c0_sft_success")
 

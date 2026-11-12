@@ -1,0 +1,17 @@
+\begin{tabular}{p{4.2cm}p{4.6cm}p{6cm}}
+\toprule
+Planned & Done & Why \\
+\midrule
+Qwen SFT on RTX 3090 \#1 (Vlad) & Qwen SFT on the A100, same script/config & only the A100 is on this host; recipe and data identical (D16) \\
+generate(context, depth, gen\_cfg) & generate(context, gen\_config=None, *, depth=None) & keeps every existing caller working (D1) \\
+FLOPs P\_block = all non-embedding params (Qwen) & P\_block = layers + final norm, head counted once & Qwen ties head and embeddings; avoids double counting (D3) \\
+Sokoban search\_depth/max turns to be tuned & spec values kept; over-long and re-seeded seeds filtered & optimal lengths already fit; only 2-5\% removed (D9) \\
+SFT with LoRA r16/a32, lr 1e-4, cosine & as planned + 3\% warmup, dropout 0.05, clip 1.0; 47 over-long NESTful examples dropped from both & standard stabilisers; identical data for both models (D15, D16) \\
+NESTful interactive 128 new tokens & 128 + stop at first complete JSON object / <|im\_end|> & Task A turns ran to the cap after the object was done (D5) \\
+Official array stopper fix & first closed top-level array, prefill-aware; text cut there & the stopper never fired with the '[' prefill (D4) \\
+Tool timeouts via subprocess/pool & subprocess worker pool; module re-executed per call & thread-safe; some tools seed an RNG at import (D6, D14) \\
+Latency from G1 runs & latency re-measured on an idle GPU (subset) & base-model G1 runs shared the GPU with SFT training \\
+Tool feedback serialised with json.dumps & json.dumps with a fallback (bytes, numpy, sets) & bytes-returning tools crashed the base G1 NESTful runs; re-run after the fix (D17) \\
+Identical LoRA recipe for both models & kept; Qwen does not learn <|im\_end|> (CE 7.7 nats) & untrained turn-end row in Qwen3-Base; stoppers make G1 unaffected; fix proposed for RL (D18) \\
+\bottomrule
+\end{tabular}
