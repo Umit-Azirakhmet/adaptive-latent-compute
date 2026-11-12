@@ -11,7 +11,7 @@ Owner: Akash · Branch: `stage0-common-setup` · Spec: `designs_to_do/01_common_
 - [x] Sokoban difficulty levels, solver library, frozen splits; NESTful splits + executable-subset count
 - [x] `OuroEngine`: gate mode, `logprobs(per_loop)`, `first_loop_state`, depth-switch unit test
 - [x] `QwenEngine` (`alc/qwen/`; depth ignored, per_loop / first_loop_state raise)
-- [ ] Checker, reference paths, perturbed states, turn labeler
+- [x] Checker, reference paths, perturbed states, turn labeler
 - [ ] SFT data builders + SFT script → `ouro_sft`, `qwen_sft`
 - [ ] G1 evaluation (val, greedy)
 - [ ] Common-setup report + README
@@ -76,3 +76,8 @@ Each entry: **what** · **why** · **what I chose**.
 - **bf16 numerics:** masked vs unmasked SDPA (and padded batches) differ by up to ~0.2–0.3 nats on low-probability tokens in bf16; identical in fp32. **For RL:** compute old and new log-probs the same way (same `logprobs_batch` path), not old log-probs from generation scores.
 - **`first_loop_state`:** runs one loop (loop 1 doesn't depend on later loops; verified equal at engine depth 1 and 4), mean-pools the post-norm loop-1 state over the tokens of `Context.obs_text` (last occurrence; the Sokoban grid), returns `[2048]` float32 on the engine device.
 - **Depth switching:** the KV cache is created per `generate` call with `24 × total_ut_steps` slots and the history is re-encoded each turn. Test: switching 2→4 mid-episode (and bouncing through 1) gives the same tokens, realized loops and log-probs as a fresh d=4 engine.
+
+### D13. NESTful correctness = next gold call, label-agnostic
+- **Chosen:** the expected action is gold call `matched` (calls already reproduced); wrong/failed calls don't advance it. Arguments are compared per name after resolving references on each side (model refs → model's executed results; gold refs → gold replay), so variable *labels* are not compared. Ties to `answers_match` for numbers (recursive for lists/dicts; int vs float compared numerically). A valid alternative call order counts as wrong (strict gold match, as specified).
+- **Perturbation (recovery):** gold call k with one argument perturbed (int ±1–3, float ×{0.5,1.5,2}+1, reference → another earlier reference, string + "x", list truncated), accepted only if it errors or its output differs from gold; the bad call reuses the gold label. Sokoban: a valid non-optimal move that keeps the puzzle solvable within the turns left.
+- **New env wrappers** (`alc/sokoban/env.py`, `alc/nestful/env.py`) reuse the Task A prompt builders unchanged; the NESTful env uses 128 new tokens (§4.2; Task A default was 192) and stops at the first complete JSON object.
