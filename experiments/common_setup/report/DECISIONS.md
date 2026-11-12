@@ -7,7 +7,7 @@ Owner: Akash · Branch: `stage0-common-setup` · Spec: `designs_to_do/01_common_
 - [x] Phase 1: verify existing code → `VERIFY.md`
 - [x] G0: interfaces written in `alc/interfaces/` (policy, env, checker, trainer, logging)
 - [x] Fix FLOPs + unit test; fix array stopper, config merge; thread-safe tool timeouts; housekeeping
-- [ ] Extend logging schema (`TurnRecord` + `EpisodeRecord`)
+- [x] Extend logging schema (`TurnRecord` + `EpisodeRecord`)
 - [ ] Sokoban difficulty levels, solver library, frozen splits; NESTful splits + executable-subset count
 - [ ] `OuroEngine`: gate mode, `logprobs(per_loop)`, `first_loop_state`, depth-switch unit test
 - [ ] `QwenEngine`

@@ -8,7 +8,14 @@ from __future__ import annotations
 
 from typing import Any, Protocol, runtime_checkable
 
-from alc.jsonlog.jsonl_logger import JSONLLogger, TurnRecord  # noqa: F401  (re-export)
+from alc.jsonlog.jsonl_logger import (  # noqa: F401  (re-export)
+    DEPTH_POLICIES,
+    ROLES,
+    EpisodeRecord,
+    JSONLLogger,
+    TurnRecord,
+    episode_record_from_turns,
+)
 
 
 @runtime_checkable
