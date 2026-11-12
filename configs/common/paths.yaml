@@ -1,0 +1,14 @@
+# Machine-specific locations. Modules never hard-code these; they call alc.paths.get_paths().
+#
+# Override order (later wins):
+#   1. this file (or the file named by $ALC_PATHS, e.g. configs/common/paths_3090.yaml)
+#   2. env vars: ALC_MODEL_ROOT, ALC_OUTPUTS, ALC_DEVICE, ALC_ADAPTERS, ALC_OURO_PATH, ALC_QWEN_PATH
+# If ALC_MODEL_ROOT is set, every path below that lives under the file's model_root is re-rooted there.
+# Relative base_models/adapters paths are resolved against model_root; a relative `outputs` against the repo root.
+model_root: /backup/users/achowd10/models                     # env: ALC_MODEL_ROOT
+base_models:
+  ouro: /backup/users/achowd10/models/base/Ouro-1.4B          # ByteDance/Ouro-1.4B @ 574fa66c… (base/REVISIONS.txt)
+  qwen: /backup/users/achowd10/models/base/Qwen3-1.7B-Base    # Qwen/Qwen3-1.7B-Base (sha in base/REVISIONS.txt)
+adapters: /backup/users/achowd10/models/adapters              # env: ALC_ADAPTERS
+outputs: outputs                                              # env: ALC_OUTPUTS (raw logs, SFT data)
+device: cuda:0                                                # env: ALC_DEVICE (index into CUDA_VISIBLE_DEVICES)

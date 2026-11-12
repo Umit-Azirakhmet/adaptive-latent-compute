@@ -28,6 +28,10 @@ packaging
 # True constrained decoding for NESTful (optional; transformers prefix_allowed_tokens_fn)
 lm-format-enforcer>=0.10.0
 pydantic>=2.0
+# LoRA SFT / RL adapters (0.17.1 verified with transformers 4.57.1)
+peft==0.17.1
+# tests
+pytest
 
 # Optional: vLLM last release with native Ouro support (always runs full loops; no adaptive exit)
 # vllm==0.26.0

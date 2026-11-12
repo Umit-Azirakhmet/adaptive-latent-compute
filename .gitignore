@@ -63,3 +63,7 @@ htmlcov/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+
+# Machine-local paths override (see configs/common/paths_3090.example.yaml)
+configs/common/paths_*.yaml
+!configs/common/paths_3090.example.yaml
