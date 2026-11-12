@@ -6,7 +6,7 @@ worker thread every call failed with ``ValueError: signal only works in main thr
 Each call runs in a persistent worker subprocess (:mod:`alc.nestful._tool_worker`)
 checked out from a pool, so concurrent RL rollout threads never share a worker. A
 call that exceeds ``timeout_s`` kills its worker (a fresh one is spawned on demand)
-and raises :class:`ToolTimeout`. Loaded tool modules are cached inside each worker.
+and raises :class:`ToolTimeout`. Tool modules are re-executed on every call (as upstream).
 """
 
 from __future__ import annotations

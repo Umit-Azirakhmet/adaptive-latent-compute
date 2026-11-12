@@ -88,3 +88,14 @@ def test_real_nestful_call_in_thread():
     t = threading.Thread(target=lambda: out.setdefault("r", execute_one_call(s.gold_output[0], s.tools, {})))
     t.start(); t.join()
     assert out["r"][2] is None, out["r"]
+
+
+def test_module_level_rng_is_reseeded_each_call(tmp_path):
+    (tmp_path / "basic_functions.py").write_text(
+        "import random\nrandom.seed(7)\ndef draw(n):\n    return [random.randint(0, 999) for _ in range(n)]\n")
+    (tmp_path / "func_file_map.json").write_text("{}")
+    tools = [{"name": "draw", "output_parameters": {"out": {}}}]
+    c = {"name": "draw", "arguments": {"n": 5}, "label": "$var_1"}
+    a = execute_one_call(c, tools, {}, executable_func_dir=str(tmp_path))[0]
+    b = execute_one_call(c, tools, {}, executable_func_dir=str(tmp_path))[0]
+    assert a == b

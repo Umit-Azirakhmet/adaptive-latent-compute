@@ -81,3 +81,19 @@ Each entry: **what** · **why** · **what I chose**.
 - **Chosen:** the expected action is gold call `matched` (calls already reproduced); wrong/failed calls don't advance it. Arguments are compared per name after resolving references on each side (model refs → model's executed results; gold refs → gold replay), so variable *labels* are not compared. Ties to `answers_match` for numbers (recursive for lists/dicts; int vs float compared numerically). A valid alternative call order counts as wrong (strict gold match, as specified).
 - **Perturbation (recovery):** gold call k with one argument perturbed (int ±1–3, float ×{0.5,1.5,2}+1, reference → another earlier reference, string + "x", list truncated), accepted only if it errors or its output differs from gold; the bad call reuses the gold label. Sokoban: a valid non-optimal move that keeps the puzzle solvable within the turns left.
 - **New env wrappers** (`alc/sokoban/env.py`, `alc/nestful/env.py`) reuse the Task A prompt builders unchanged; the NESTful env uses 128 new tokens (§4.2; Task A default was 192) and stops at the first complete JSON object.
+
+### D14. NESTful tool execution + `answers_match` fixes found while building SFT data
+- **Tool modules must be re-executed per call.** Some tools seed a module-level RNG (`random.seed(42)` at import); the sandbox first cached modules, which made a second call return different values. Now matches the Task A/upstream behaviour (fresh module per call); regression test added. The frozen splits were rebuilt with the fix and are **identical**.
+- **`answers_match`** (our code, `alc/nestful/interactive.py`): exactly equal floats in scientific notation failed (`str(3.6e-06)` → rounding to 19 "decimals" changed the value), and numpy outputs raised `ValueError`. Added an exact-equality short-circuit and numpy-safe comparison. This can only turn false negatives into matches. Executable subset unchanged (1858).
+
+### D15. SFT data details
+- **One example per turn** (context re-encoded exactly as at inference). Multi-turn packing would not match the inference prompts (the "Actions left this episode" line appears only in the current user turn).
+- Target = text after the prefill + `<|im_end|>` (so the model learns to end its turn). Sokoban: `Up</answer><|im_end|>` (5 tokens); NESTful: compact JSON (max 94 tokens Ouro / 93 Qwen, under the 128 cap).
+- Expert picks uniformly among optimal Sokoban moves (a fixed tie-break would teach a direction bias). NESTful targets use key order name/arguments/label (system-prompt demos).
+- Recovery: 142/1000 Sokoban trajectories (14.2%; 8 of the 150 picked had no legal non-optimal, still-solvable move) and 185/1301 NESTful sequences (14.2%). Mistake turns are in the history only, never a target.
+- 47 NESTful examples longer than 4096 tokens under **either** tokenizer are dropped from **both** models (keeps data identical). Tokens per epoch: Ouro 16,471,582, Qwen 15,062,722.
+
+### D16. SFT training details
+- Steps are counted in examples (16 per step, 833 steps for 13,316 examples), identical for both models; micro-batches are regrouped by length *within* a step (token budget 16,384) — the step's token-mean loss is unchanged (dry-run losses identical to 3 decimals), ~17% faster. A 32k budget was slower.
+- Warmup 3% then cosine to 0; AdamW (β 0.9/0.999, wd 0); grad clip 1.0; LoRA dropout 0.05 (not in the spec; standard); adapters in fp32 over bf16 weights; gradient checkpointing (non-reentrant).
+- **Qwen is trained on the A100 too** (spec: 3090 #1), because only the A100 is on this host; same code and config, so the comparison is unaffected.

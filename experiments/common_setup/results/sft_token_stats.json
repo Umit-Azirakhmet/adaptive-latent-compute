@@ -1,0 +1,56 @@
+{
+  "ouro": {
+    "sokoban": {
+      "examples": 6422,
+      "seq_len_mean": 711.9668327623793,
+      "seq_len_p95": 1365,
+      "seq_len_max": 2049,
+      "action_len_mean": 5,
+      "action_len_max": 5,
+      "total_tokens": 4572251,
+      "action_tokens": 32110,
+      "actions_over_cap": 0
+    },
+    "nestful": {
+      "examples": 6941,
+      "seq_len_mean": 1714.3539835758536,
+      "seq_len_p95": 2596,
+      "seq_len_max": 7151,
+      "action_len_mean": 34.33237285693704,
+      "action_len_max": 94,
+      "total_tokens": 11899331,
+      "action_tokens": 238301,
+      "actions_over_cap": 0
+    }
+  },
+  "qwen": {
+    "sokoban": {
+      "examples": 6422,
+      "seq_len_mean": 606.879943942697,
+      "seq_len_p95": 1135,
+      "seq_len_max": 1715,
+      "action_len_mean": 5,
+      "action_len_max": 5,
+      "total_tokens": 3897383,
+      "action_tokens": 32110,
+      "actions_over_cap": 0
+    },
+    "nestful": {
+      "examples": 6941,
+      "seq_len_mean": 1608.6066849157182,
+      "seq_len_p95": 2438,
+      "seq_len_max": 6764,
+      "action_len_mean": 32.78951159775249,
+      "action_len_max": 93,
+      "total_tokens": 11165339,
+      "action_tokens": 227592,
+      "actions_over_cap": 0
+    }
+  },
+  "dropped_over_max_seq_len_either_tokenizer": 47,
+  "dropped_by_env": {
+    "sokoban": 0,
+    "nestful": 47
+  },
+  "max_seq_len": 4096
+}

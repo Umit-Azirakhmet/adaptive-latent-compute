@@ -203,3 +203,20 @@ def test_nestful_env_expert_episode_on_real_val_instance():
         check_info(info)
         assert info["valid"] and info["correct"]
     assert info["success"] and r == 1.0
+
+
+def test_answers_match_scientific_notation_exact():
+    from alc.nestful.interactive import answers_match
+
+    x = 3.599712023038157e-06
+    assert answers_match(x, x)
+    assert answers_match(0.333, 0.33) and not answers_match(0.4, 0.33)
+
+
+def test_answers_match_numpy():
+    import numpy as np
+    from alc.nestful.interactive import answers_match
+
+    assert answers_match(np.array([1, 2]), [1, 2]) and not answers_match(np.array([1, 2]), [1, 3])
+    assert answers_match(np.float64(0.5), 0.5) and answers_match(np.int64(3), 3)
+    assert answers_match(np.array([[1, 2]]), np.array([[1, 2]]))

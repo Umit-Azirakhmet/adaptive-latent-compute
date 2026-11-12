@@ -69,14 +69,34 @@ class InteractiveEpisodeResult:
     premature_finals: int = 0
 
 
+def _safe_eq(a: Any, b: Any) -> bool:
+    """``a == b`` that never raises (numpy results compare elementwise)."""
+    try:
+        if hasattr(a, "tolist") and not isinstance(a, (int, float, bool)):
+            a = a.tolist()
+        if hasattr(b, "tolist") and not isinstance(b, (int, float, bool)):
+            b = b.tolist()
+        r = a == b
+        if getattr(r, "shape", ()) != ():  # elementwise result of two ndarrays
+            return bool(getattr(a, "shape", None) == getattr(b, "shape", None) and r.all())
+        return bool(r)
+    except Exception:
+        return False
+
+
 def answers_match(pred: Any, gold: Any) -> bool:
+    # Exact equality first: the decimal-count rounding below misreads floats printed in
+    # scientific notation (str(3.6e-06) -> "6e-06" -> 19 "decimals"), which made exactly
+    # equal answers fail. Comparisons never raise on numpy outputs (DECISIONS D14).
+    if _safe_eq(pred, gold):
+        return True
     if type(gold) == float and type(pred) == float:
         dec_no = len(str(gold).split(".")[1]) if "." in str(gold) else 0
         pred = round(pred, dec_no)
-    if pred == gold:
+    if _safe_eq(pred, gold):
         return True
     if isinstance(pred, tuple) and isinstance(gold, list):
-        return list(pred) == gold
+        return _safe_eq(list(pred), gold)
     return False
 
 
