@@ -10,7 +10,7 @@ Owner: Akash · Branch: `stage0-common-setup` · Spec: `designs_to_do/01_common_
 - [x] Extend logging schema (`TurnRecord` + `EpisodeRecord`)
 - [x] Sokoban difficulty levels, solver library, frozen splits; NESTful splits + executable-subset count
 - [x] `OuroEngine`: gate mode, `logprobs(per_loop)`, `first_loop_state`, depth-switch unit test
-- [ ] `QwenEngine`
+- [x] `QwenEngine` (`alc/qwen/`; depth ignored, per_loop / first_loop_state raise)
 - [ ] Checker, reference paths, perturbed states, turn labeler
 - [ ] SFT data builders + SFT script → `ouro_sft`, `qwen_sft`
 - [ ] G1 evaluation (val, greedy)
