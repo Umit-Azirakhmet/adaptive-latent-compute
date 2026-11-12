@@ -1,0 +1,9 @@
+\section{Question and hypothesis}
+Stage~0--1 builds the shared infrastructure every study uses and checks one thing empirically
+(master plan, Gate~G1): \emph{does a small, identical SFT warm-up make Ouro-1.4B~\citep{ouro2025} and
+Qwen3-1.7B-Base~\citep{qwen3} competent enough on multi-turn Sokoban~\citep{ragen2025} and NESTful~\citep{nestful2024}
+that RL has a learning signal?}
+\textbf{Pass condition (G1):} both SFT models exceed 5--10\% success on easy Sokoban and on 2-call NESTful
+(validation split, greedy), Ouro at its training depth $d=4$.
+Base models were already known to be near 0\% on NESTful and to latch onto a single direction in Sokoban (Task~A),
+which is why the warm-up is required before any GRPO/RLTT training.

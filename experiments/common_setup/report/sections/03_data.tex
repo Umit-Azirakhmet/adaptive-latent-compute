@@ -1,0 +1,17 @@
+\section{Data and evaluation sets}
+Splits are frozen in \texttt{configs/common/eval\_splits.yaml} (built deterministically by
+\texttt{build\_eval\_splits.py}; two builds in separate processes are identical).
+\textbf{Sokoban.} Levels: easy $6{\times}6$/1 box (RAGEN \texttt{search\_depth} 10, 10 turns), medium $7{\times}7$/2 boxes (20, 15 turns),
+hard $8{\times}8$/2 boxes (30, 20 turns). An exact solver (reverse BFS over all states) gives the optimal length of every
+instance; seeds with optimal length above the turn cap are removed, as are seeds where RAGEN's generator fails and
+re-seeds with Python's per-process-randomized \texttt{hash()} (they produce a different puzzle in every process).
+The spec's \texttt{search\_depth}/turn values already fit: at most 2--3\% of medium/hard seeds are removed.
+Train seeds 0--99{,}999 are filtered on the fly; val seeds 100{,}000--100{,}499; test 200{,}000--200{,}999.
+\textbf{NESTful.} The executable subset requires single-output tools (all of \texttt{data\_v2}), a gold sequence that executes
+without error, and an executed final value equal to the gold answer: 1858 of 1861 instances. Splits are 70/10/20,
+stratified by gold length 2/3/4+.
+
+\begin{table}[h]\centering\small
+\input{tables/c0_eval_splits}
+\caption{Instance counts per environment, difficulty and split (\texttt{c0\_eval\_splits}).}\label{tab:splits}
+\end{table}

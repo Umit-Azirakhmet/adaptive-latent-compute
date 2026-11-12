@@ -1,102 +1,119 @@
-# Adaptive Latent Compute — Task A
+# Adaptive Latent Compute (`alc`)
 
-Infrastructure for **Learning When and Where to Think — RL for Adaptive Latent Computation in Language Model Agents**.
+Shared library for **Learning When and Where to Think: RL for Adaptive Latent Computation in
+Looped LM Agents** — Ouro-1.4B (looped, depth 1–4) vs Qwen3-1.7B-Base (dense) on multi-turn
+Sokoban (RAGEN) and NESTful tool use. Plans: `designs_to_do/` (00 master plan, 01 common setup, RQ1–RQ4).
 
-Task A only: reusable Ouro inference, NESTful evaluation (official + interactive), RAGEN Sokoban rollouts, and structured JSONL logging. **No RL training / adaptive depth controllers yet** (interfaces only).
+Stage 0–1 (common setup + SFT) status, decisions and verification:
+`experiments/common_setup/report/` (`DECISIONS.md`, `VERIFY.md`, `common_setup_report.pdf`).
 
-## Environment
+## 1. Environment
 
 ```bash
-# Inspected host: 6× RTX 3090, CUDA driver 13.x, Python via Miniconda
-conda create -n alc python=3.12 -y
-conda activate alc
-pip install -r requirements.txt
+conda create -n alc python=3.12 -y && conda activate alc
+pip install -r requirements.lock.txt      # exact pins
 pip install -e .
+bash scripts/bootstrap_vendors.sh         # third_party/NESTFUL + RAGEN at the pinned commits (never edit them)
+pip check
 ```
 
-Pinned highlights (see `requirements.txt`):
+Pins that matter (see `requirements.lock.txt`, `docs/VERSIONS.md`):
 
-- `transformers==4.57.1` (Ouro card still says `4.54.1`, but that window hits a KV-cache bug; HF discussion #14 verifies `4.57.1`)
-- `torch==2.6.0`
-- `gym` + `gym_sokoban` for RAGEN Sokoban (no full verl install)
+| Package | Pin | Why |
+|---|---|---|
+| `transformers` | **4.57.1** | 4.54.1 (Ouro card) crashes with `UniversalTransformerCache.key_cache` |
+| `torch` | 2.6.0 | |
+| `huggingface_hub` | **≥0.34, <1.0** (0.36.2) | ⚠️ transformers 4.57.1 does **not** work with huggingface_hub 1.x/2.x |
+| `peft` | 0.17.1 | LoRA adapters; verified with transformers 4.57.1 |
+| `numpy` / `gym` | 1.26.4 / 0.26.2 | RAGEN Sokoban (`gym_sokoban`, `setuptools<70`) |
 
-Smoke results from this machine are summarized in `docs/SMOKE_REPORT.md`.
-Format diagnosis: `docs/FORMAT_DIAGNOSIS.md` + `python scripts/diagnose_formats.py`.
-Pinned versions: `docs/VERSIONS.md`, `requirements.lock.txt`, `environment.lock.yml`.
+**Never `pip install -U`.** If you add a package, pick a version compatible with these pins,
+re-run `pip check`, and add it to `requirements.lock.txt`.
 
-Vendored checkouts (unmodified):
+## 2. Paths and devices (`configs/common/paths.yaml`)
+
+Nothing in `alc/` hard-codes a model path or GPU; everything goes through `alc.paths.get_paths()`:
+
+```yaml
+model_root: /backup/users/achowd10/models                     # env: ALC_MODEL_ROOT
+base_models:
+  ouro: /backup/users/achowd10/models/base/Ouro-1.4B
+  qwen: /backup/users/achowd10/models/base/Qwen3-1.7B-Base
+adapters: /backup/users/achowd10/models/adapters              # env: ALC_ADAPTERS
+outputs:  outputs                                             # env: ALC_OUTPUTS
+device:   cuda:0                                              # env: ALC_DEVICE
+```
+
+Base models are local and loaded with `HF_HUB_OFFLINE=1` (set automatically); exact revisions are in
+`<model_root>/base/REVISIONS.txt`. Models are never downloaded by this code.
+
+**On the RTX 3090 machine:** pick a free GPU with `CUDA_VISIBLE_DEVICES` (then `cuda:0` is that GPU).
+If `/backup` is mounted, that's all you need. Otherwise copy `base/` and `adapters/` to your disk and
+use an override file:
 
 ```bash
-bash scripts/bootstrap_vendors.sh
+cp configs/common/paths_3090.example.yaml configs/common/paths_3090.yaml   # edit model_root
+export ALC_PATHS=configs/common/paths_3090.yaml CUDA_VISIBLE_DEVICES=2
 ```
 
-- `third_party/NESTFUL` — NESTful eval code/data (IBM upstream 404; public fork pinned)
-- `third_party/RAGEN` — official `mll-lab-nu/RAGEN` (not `Kakitan-saikou/RAGENRL`)
+Storage layout under `model_root` (adapters are LoRA only — load base + adapter):
 
-See `third_party/README.md` and `*.COMMIT` pins.
+```
+base/{Ouro-1.4B, Qwen3-1.7B-Base, REVISIONS.txt}      read-only
+adapters/{ouro_sft, qwen_sft}/                        adapter_config.json, adapter_model.safetensors, ALC_CARD.json
+```
 
-## Ouro inference
+## 3. Using a policy (the only entry point teammates need)
 
-Fixed recurrent depth `d ∈ {1,2,3,4}` via official HF config fields:
+```python
+from alc.models import load_policy
+from alc.sokoban.env import SokobanTask
+from alc.splits import sokoban_seeds
 
-- `config.total_ut_steps = d`
-- `config.early_exit_threshold = 1.0` (disable adaptive exit)
+pol = load_policy("ouro_sft", depth=2)      # or "qwen_sft", "ouro_base", "qwen_base", or a path
+env = SokobanTask()
+env.reset(sokoban_seeds("val", "easy")[0], "easy")
+done = False
+while not done:
+    res = pol.generate(env.context(), env.gen_config())          # depth=... per call is optional
+    obs, reward, done, info = env.step(res.text)                 # info: valid, success, turn_type, correct
+lp = pol.logprobs(env.context(), "Up</answer>", per_loop=True)   # [4, T] per-loop log-probs (Ouro)
+h1 = pol.first_loop_state(env.context())                         # [2048] loop-1 state (Ouro, RQ3)
+pol.set_depth(4, exit_threshold=0.5)                             # Ouro exit gate (realized loops logged)
+```
 
-API: `alc.ouro.inference.OuroEngine`.
+`load_policy(name, trainable=True)` keeps an un-merged PEFT model with trainable LoRA weights (RL).
+A whole logged episode: `alc.rollout.run_episode(pol, env, seed, difficulty, logger=JSONLLogger(...))`.
 
-## Benchmarks
+Interfaces (frozen at G0): `alc/interfaces/` — `PolicyEngine`, `Environment`, `Checker`,
+`Trainer` + pluggable `LossFn`, logging (`TurnRecord`/`EpisodeRecord` in `alc/jsonlog`).
+Envs: `alc.sokoban.env.SokobanTask` (easy/medium/hard), `alc.nestful.env.NestfulInteractiveTask`.
+Checkers: `alc.checker.sokoban`, `alc.checker.nestful`; turn types: `alc.turns.labeler`.
+Frozen splits: `configs/common/eval_splits.yaml` via `alc.splits`.
+FLOPs: `alc/ouro/flops.py` (`docs/FLOPS.md`). The two NESTful metric families
+(`nestful_official`, `nestful_interactive`) are never mixed.
 
-### NESTful
-
-- **Official** (`metric_family=nestful_official`): oneshot generation with upstream Hammer2.0-7b JSON tool-call prompt/parser, scored by unmodified `third_party/NESTFUL/src/scorer.py`.
-- **Interactive** (`metric_family=nestful_interactive`, separate metrics): one executable tool call per turn using upstream `executable_functions`, then continue; do not mix with official scores.
-
-### RAGEN Sokoban
-
-Episode rollouts via unmodified `ragen.env.sokoban.SokobanEnv` (loaded without verl). Success = upstream `info["success"]` (`boxes_on_target == num_boxes`).
-
-## Smoke tests
-
-Prefer a free GPU (e.g. `cuda:2` if 0–1 are occupied):
+## 4. Tests
 
 ```bash
-conda activate alc
-cd /path/to/adaptive-latent-compute
-
-# 1) Ouro depth verification + short generations
-python scripts/smoke_ouro.py --config configs/smoke_ouro.yaml --device cuda:2
-
-# 2) NESTful official + interactive (few samples)
-python scripts/smoke_nestful.py --config configs/smoke_nestful.yaml --device cuda:2
-
-# 3) Sokoban episodes
-python scripts/smoke_sokoban.py --config configs/smoke_sokoban.yaml --device cuda:2
+pytest -q                       # everything (GPU tests run when CUDA is available)
+ALC_SKIP_GPU_TESTS=1 pytest -q  # CPU-only subset
 ```
 
-Eval configs (larger): `configs/eval_*.yaml` + `scripts/eval_*.py`.
+GPU tests (`tests/test_*_gpu.py`) load the local base models (~3 GB each).
 
-## JSONL schema
+## 5. Reproducing Stage 0–1
 
-Each turn logs: `benchmark`, `sample_id`, `turn`, `observation`, `action`,
-`tool_feedback`, `depth`, `generated_tokens`, `latency_s`, `reward`, `success`,
-`compute` (FLOPs estimate/measured + methodology). See `docs/FLOPS.md`.
-
-## Future interfaces (unimplemented)
-
-- `alc.interfaces.planner_executor` — planner / executor loop
-- `alc.interfaces.rl` — depth controller, trajectory collector, policy updater
-
-## Layout
-
+```bash
+python scripts/smoke_ouro.py                                         # depth verification (192/384/576/768 layer calls)
+python experiments/common_setup/scripts/build_eval_splits.py         # frozen splits (deterministic)
+python experiments/common_setup/scripts/build_sft_data.py            # SFT data -> outputs/data/sft
+python experiments/common_setup/scripts/run_sft.py --stats           # token stats + shared drop list
+python experiments/common_setup/scripts/run_sft.py --model ouro      # -> adapters/ouro_sft
+python experiments/common_setup/scripts/run_sft.py --model qwen      # -> adapters/qwen_sft
+python experiments/common_setup/scripts/eval_g1.py --policy ouro_sft --depths 1,2,3,4
+python experiments/common_setup/analysis/make_figures.py
+cd experiments/common_setup/report && tectonic main.tex               # or latexmk -pdf main.tex
 ```
-alc/                 # our code
-  ouro/              # Ouro engine + FLOPs helpers
-  nestful/           # official + interactive adapters
-  sokoban/           # RAGEN Sokoban rollout wrapper
-  jsonlog/           # unified JSONL logger
-  interfaces/        # stubs for later RL / planner work
-configs/             # smoke + eval YAML
-scripts/             # CLIs
-third_party/         # pinned upstream checkouts (do not edit)
-outputs/             # local results (gitignored)
-```
+
+Older Task A docs: `docs/` (`TASK_A_WORK_REPORT.md` is partly outdated; see its banner).

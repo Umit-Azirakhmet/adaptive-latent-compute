@@ -1,0 +1,12 @@
+# Cross-study hand-offs (master plan Appendix A.7). Set status: ready only when done.
+# Adapters live under model_root/adapters (configs/common/paths.yaml); load with alc.models.load_policy(name).
+ouro_sft:          {owner: Akash, path: /backup/users/achowd10/models/adapters/ouro_sft, load: "load_policy('ouro_sft')", status: planned}
+qwen_sft:          {owner: Akash, path: /backup/users/achowd10/models/adapters/qwen_sft, load: "load_policy('qwen_sft')", status: planned, note: "trained on the A100 (spec: Vlad, 3090 #1); same recipe"}
+eval_splits:       {owner: Akash, path: configs/common/eval_splits.yaml, status: ready}
+sft_data:          {owner: Akash, path: outputs/data/sft/manifest.json, status: ready}
+sft_config:        {owner: Akash, path: configs/common/sft.yaml, status: ready}
+grpo_config:       {owner: Vlad,  path: configs/common/grpo_config.yaml, status: planned}
+oracle_labels_v1:  {owner: Umit,  path: experiments/rq1_depth_sweep/results/oracle_labels_v1.jsonl, status: planned}
+best_ouro:         {owner: Akash, path: null, status: planned}
+oracle_labels_v2:  {owner: Akash, path: experiments/rq2_2_ouro_grpo_rltt/results/oracle_labels_v2.jsonl, status: planned}
+controller_rq3:    {owner: Akash, path: experiments/rq3_depth_controller/results/controller_rq3.pt, status: planned}

@@ -1,0 +1,21 @@
+\section{Setup}
+\textbf{Models.} Ouro-1.4B (24 shared layers applied $d\in\{1,2,3,4\}$ times, hidden size 2048; trained at 4 loops, so depth is never $>4$)
+and Qwen3-1.7B-Base (28 dense layers). Both are loaded from local copies at the exact revisions in
+Table~\ref{tab:versions}, in bf16, with \texttt{HF\_HUB\_OFFLINE=1}.
+\textbf{Depth control.} Fixed depth sets \texttt{total\_ut\_steps}$=d$ and \texttt{early\_exit\_threshold}$=1$.
+The exit-gate mode (\texttt{set\_depth(4, exit\_threshold=t)}) logs the loop that produced each token; in the HF
+implementation all loops still run and the gate only \emph{selects} the exit, so FLOPs use executed loops while
+$\Ccomp$ uses realized loops.
+\textbf{Environments.} Sokoban (RAGEN, unmodified, imported without verl): text grid with legend, one action per turn,
+assistant prefilled with \texttt{<answer>}, stop at \texttt{</answer>}, at most 16 new tokens, success = upstream
+\texttt{info["success"]}, $-1$ for a turn without a valid action. NESTful interactive: one JSON tool call per turn,
+executed for real (\texttt{\$var\_k.field\$} references resolved), then \texttt{\{"final\_answer": \dots\}}; at most 128 new tokens;
+max turns = gold length + 3. The official single-shot NESTful scorer (\texttt{nestful\_official}) is kept as a separate
+metric family and is not used for G1. Both models receive identical message lists (both tokenizers use ChatML).
+\textbf{Decoding.} Greedy; generation also stops at \texttt{<|im\_end|>}; no constrained decoding.
+\textbf{Hardware.} One NVIDIA A100 80GB PCIe for everything in this report (Table~\ref{tab:versions}).
+
+\begin{table}[h]\centering\small
+\input{tables/c0_versions}
+\caption{Pinned software, model revisions and vendor commits (\texttt{c0\_versions}).}\label{tab:versions}
+\end{table}
