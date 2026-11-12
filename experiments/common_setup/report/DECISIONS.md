@@ -9,7 +9,7 @@ Owner: Akash · Branch: `stage0-common-setup` · Spec: `designs_to_do/01_common_
 - [x] Fix FLOPs + unit test; fix array stopper, config merge; thread-safe tool timeouts; housekeeping
 - [x] Extend logging schema (`TurnRecord` + `EpisodeRecord`)
 - [x] Sokoban difficulty levels, solver library, frozen splits; NESTful splits + executable-subset count
-- [ ] `OuroEngine`: gate mode, `logprobs(per_loop)`, `first_loop_state`, depth-switch unit test
+- [x] `OuroEngine`: gate mode, `logprobs(per_loop)`, `first_loop_state`, depth-switch unit test
 - [ ] `QwenEngine`
 - [ ] Checker, reference paths, perturbed states, turn labeler
 - [ ] SFT data builders + SFT script → `ouro_sft`, `qwen_sft`
@@ -69,3 +69,10 @@ Each entry: **what** · **why** · **what I chose**.
 ### D11. NESTful executable subset
 - **Definition:** all gold tools single-output **and** the gold sequence executes without error/timeout **and** the executed final value `answers_match` the gold answer (otherwise the expert itself cannot win). Result: 1858/1861 executable (all tools are single-output in `data_v2`; 3 final mismatches, 0 errors/timeouts). Buckets 2/3/4+: 606/407/845. There are no 1-call instances.
 - **Splits:** 70/10/20 per bucket, fixed seed. Val 2-call = 61 instances — this is the G1 NESTful set, so G1 NESTful numbers have wide CIs (±~12 pp).
+
+### D12. OuroEngine extensions — semantics and numerics
+- **Gate mode:** `set_depth(4, exit_threshold=t)`; sets the `OuroForCausalLM.early_exit_threshold` attribute the forward actually reads (config alone is ignored). A forward hook recomputes the model's own exit rule for the last position and logs the realized loop per generated token (`InferenceResult.realized_loops`). `logprobs` refuses gate mode (RL and SFT are gate-off).
+- **`logprobs(per_loop=True)`:** uses the post-norm hidden state of every loop (Ouro applies the final norm inside each loop, so "norm + LM head after each loop" = `lm_head(hidden_states_list[k])`). Verified bit-identical to HF's own `forward(exit_at_step=k)` under the same attention mask (atol 1e-4). It never uses `labels=` (that path mixes loops by the gate PDF).
+- **bf16 numerics:** masked vs unmasked SDPA (and padded batches) differ by up to ~0.2–0.3 nats on low-probability tokens in bf16; identical in fp32. **For RL:** compute old and new log-probs the same way (same `logprobs_batch` path), not old log-probs from generation scores.
+- **`first_loop_state`:** runs one loop (loop 1 doesn't depend on later loops; verified equal at engine depth 1 and 4), mean-pools the post-norm loop-1 state over the tokens of `Context.obs_text` (last occurrence; the Sokoban grid), returns `[2048]` float32 on the engine device.
+- **Depth switching:** the KV cache is created per `generate` call with `24 × total_ut_steps` slots and the history is re-encoded each turn. Test: switching 2→4 mid-episode (and bouncing through 1) gives the same tokens, realized loops and log-probs as a fresh d=4 engine.

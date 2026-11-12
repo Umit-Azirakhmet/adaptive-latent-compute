@@ -66,7 +66,8 @@ def _hf_logprobs(eng, ctx, action_ids, exit_at_step):
     p = eng.encode_prompt(ctx)
     ids = torch.tensor([p + action_ids], device=eng.device)
     with torch.no_grad():
-        out = eng.model(input_ids=ids, use_cache=False, exit_at_step=exit_at_step)
+        # same (all-ones) mask as the engine: masked vs unmasked SDPA differ by bf16 noise only
+        out = eng.model(input_ids=ids, attention_mask=torch.ones_like(ids), use_cache=False, exit_at_step=exit_at_step)
     lp = torch.log_softmax(out.logits[0].float(), -1)
     pos = torch.arange(len(p) - 1, len(p) + len(action_ids) - 1, device=eng.device)
     return lp[pos].gather(-1, ids[0, len(p):][:, None]).squeeze(-1)
@@ -80,21 +81,30 @@ def test_logprobs_match_hf_forward_per_loop(eng, soko_ctx):
     assert torch.allclose(res.per_loop[-1], res.token_logprobs)
     for k in range(4):
         ref = _hf_logprobs(eng, ctx, r.raw_ids, exit_at_step=k)
-        assert torch.allclose(res.per_loop[k], ref, atol=0.05), (k, res.per_loop[k], ref)
+        assert torch.allclose(res.per_loop[k], ref, atol=1e-4), (k, res.per_loop[k], ref)
     # greedy tokens are the argmax at depth 4 -> log-prob is the max over the vocab (not tiny)
     assert res.token_logprobs.max() <= 0 and res.token_logprobs.min() > -5
 
 
-def test_logprobs_batch_equals_single_and_text_action(eng, soko_ctx):
+def test_logprobs_batch_equals_single_and_text_action(soko_ctx):
+    """Exact in fp32. (In bf16, padded batches use a different SDPA kernel and differ by
+    up to ~0.3 nats on low-probability tokens — numerics, not a bug; see DECISIONS D12.)"""
+    from alc.ouro.inference import OuroEngine
+
     env, ctx = soko_ctx
     ctx2 = env.context()
     ctx2.messages = ctx2.messages[:-1] + [{"role": "user", "content": ctx2.messages[-1]["content"] + "\n"}]
     acts = ["Up</answer>", "Left</answer>"]
-    batch = eng.logprobs_batch([ctx, ctx2], acts, depth=2)
-    for c, a, b in zip([ctx, ctx2], acts, batch):
-        s = eng.logprobs(c, a, depth=2)
-        assert s.action_ids == b.action_ids
-        assert torch.allclose(s.token_logprobs, b.token_logprobs, atol=0.05)
+    e32 = OuroEngine(depth=2, dtype=torch.float32)
+    try:
+        batch = e32.logprobs_batch([ctx, ctx2], acts)
+        for c, a, b in zip([ctx, ctx2], acts, batch):
+            s = e32.logprobs(c, a)
+            assert s.action_ids == b.action_ids == e32.encode_action(a)
+            assert torch.allclose(s.token_logprobs, b.token_logprobs, atol=1e-4)
+    finally:
+        del e32
+        torch.cuda.empty_cache()
 
 
 def test_logprobs_grad(eng, soko_ctx):
