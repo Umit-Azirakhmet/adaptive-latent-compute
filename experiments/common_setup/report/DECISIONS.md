@@ -8,7 +8,7 @@ Owner: Akash · Branch: `stage0-common-setup` · Spec: `designs_to_do/01_common_
 - [x] G0: interfaces written in `alc/interfaces/` (policy, env, checker, trainer, logging)
 - [x] Fix FLOPs + unit test; fix array stopper, config merge; thread-safe tool timeouts; housekeeping
 - [x] Extend logging schema (`TurnRecord` + `EpisodeRecord`)
-- [ ] Sokoban difficulty levels, solver library, frozen splits; NESTful splits + executable-subset count
+- [x] Sokoban difficulty levels, solver library, frozen splits; NESTful splits + executable-subset count
 - [ ] `OuroEngine`: gate mode, `logprobs(per_loop)`, `first_loop_state`, depth-switch unit test
 - [ ] `QwenEngine`
 - [ ] Checker, reference paths, perturbed states, turn labeler
@@ -55,3 +55,17 @@ Each entry: **what** · **why** · **what I chose**.
 
 ### D8. Housekeeping
 - Deleted `requirements.lock.txt.tmp`. `configs/eval_sokoban.yaml` now sweeps `depths: [1,2,3,4]` (script supports a list). All `cuda:2` defaults removed (device from `paths.yaml`); `model_id: null` means the local Ouro path. `.gitignore` now allows `experiments/**/results/**` and `artifacts/`. `docs/TASK_A_WORK_REPORT.md` has a status banner listing what is outdated; `docs/FLOPS.md` rewritten.
+
+### D9. Sokoban levels and seed filtering
+- **What:** §3.1 asks to tune `search_depth`/max turns so the BFS-optimal solution fits, and to filter unsolvable puzzles.
+- **Measured** (val/test seeds, exact solver): easy optimal length mean 3.27 (max 10), medium 8.62 (max kept 15), hard 11.05 (max kept 20). With the spec values, only 11/500 medium-val and 12/500 hard-val seeds exceed the cap, so **the spec values are kept unchanged** and over-long instances are filtered (cap = max turns, i.e. one action per turn).
+- **Also filtered:** seeds where RAGEN's generator fails and re-seeds with `hash(str(seed))` (randomized per process, so the puzzle differs between runs): medium val 11, hard val 3, none on easy. Detected by a `SokobanEnv` subclass that notices the recursive `reset` (vendor file untouched).
+- Kept: easy 500/1000, medium 478/967, hard 485/975 (val/test). Built twice in separate processes: identical.
+- Instances with optimal length = max turns stay in: solvable, but only by a perfect policy.
+
+### D10. Turn-type priority when several rules match
+- **Chosen:** recovery > planning > dependency > routine (`alc/turns/labeler.py`). NESTful final-answer turns are *routine* if the answer equals an earlier tool output (direct copy), else *dependency*. Sokoban "push next to a wall/corner" is exposed as `push_near_wall` metadata, not a separate type.
+
+### D11. NESTful executable subset
+- **Definition:** all gold tools single-output **and** the gold sequence executes without error/timeout **and** the executed final value `answers_match` the gold answer (otherwise the expert itself cannot win). Result: 1858/1861 executable (all tools are single-output in `data_v2`; 3 final mismatches, 0 errors/timeouts). Buckets 2/3/4+: 606/407/845. There are no 1-call instances.
+- **Splits:** 70/10/20 per bucket, fixed seed. Val 2-call = 61 instances — this is the G1 NESTful set, so G1 NESTful numbers have wide CIs (±~12 pp).

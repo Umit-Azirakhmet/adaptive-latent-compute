@@ -1,0 +1,189 @@
+{
+  "sokoban": {
+    "easy": {
+      "val": {
+        "candidates": 500,
+        "kept": 500,
+        "rejected_reseeded": 0,
+        "rejected_unsolvable_or_too_long": 0,
+        "optimal_len_mean": 3.266,
+        "optimal_len_max": 9,
+        "optimal_len_hist": {
+          "1": 50,
+          "2": 171,
+          "3": 75,
+          "4": 90,
+          "5": 61,
+          "6": 29,
+          "7": 16,
+          "8": 7,
+          "9": 1
+        }
+      },
+      "test": {
+        "candidates": 1000,
+        "kept": 1000,
+        "rejected_reseeded": 0,
+        "rejected_unsolvable_or_too_long": 0,
+        "optimal_len_mean": 3.262,
+        "optimal_len_max": 10,
+        "optimal_len_hist": {
+          "1": 99,
+          "2": 352,
+          "3": 140,
+          "4": 165,
+          "5": 145,
+          "6": 56,
+          "7": 32,
+          "8": 6,
+          "9": 4,
+          "10": 1
+        }
+      }
+    },
+    "medium": {
+      "val": {
+        "candidates": 500,
+        "kept": 478,
+        "rejected_reseeded": 11,
+        "rejected_unsolvable_or_too_long": 11,
+        "optimal_len_mean": 8.615062761506277,
+        "optimal_len_max": 15,
+        "optimal_len_hist": {
+          "2": 8,
+          "3": 15,
+          "4": 29,
+          "5": 30,
+          "6": 34,
+          "7": 48,
+          "8": 59,
+          "9": 70,
+          "10": 56,
+          "11": 43,
+          "12": 36,
+          "13": 28,
+          "14": 10,
+          "15": 12
+        }
+      },
+      "test": {
+        "candidates": 1000,
+        "kept": 967,
+        "rejected_reseeded": 18,
+        "rejected_unsolvable_or_too_long": 15,
+        "optimal_len_mean": 8.740434332988624,
+        "optimal_len_max": 15,
+        "optimal_len_hist": {
+          "2": 7,
+          "3": 26,
+          "4": 53,
+          "5": 61,
+          "6": 90,
+          "7": 109,
+          "8": 109,
+          "9": 98,
+          "10": 122,
+          "11": 111,
+          "12": 77,
+          "13": 54,
+          "14": 31,
+          "15": 19
+        }
+      }
+    },
+    "hard": {
+      "val": {
+        "candidates": 500,
+        "kept": 485,
+        "rejected_reseeded": 3,
+        "rejected_unsolvable_or_too_long": 12,
+        "optimal_len_mean": 11.049484536082474,
+        "optimal_len_max": 20,
+        "optimal_len_hist": {
+          "2": 3,
+          "3": 8,
+          "4": 11,
+          "5": 16,
+          "6": 18,
+          "7": 29,
+          "8": 39,
+          "9": 40,
+          "10": 49,
+          "11": 50,
+          "12": 53,
+          "13": 40,
+          "14": 41,
+          "15": 32,
+          "16": 20,
+          "17": 11,
+          "18": 14,
+          "19": 7,
+          "20": 4
+        }
+      },
+      "test": {
+        "candidates": 1000,
+        "kept": 975,
+        "rejected_reseeded": 4,
+        "rejected_unsolvable_or_too_long": 21,
+        "optimal_len_mean": 11.179487179487179,
+        "optimal_len_max": 20,
+        "optimal_len_hist": {
+          "2": 1,
+          "3": 21,
+          "4": 30,
+          "5": 40,
+          "6": 47,
+          "7": 61,
+          "8": 55,
+          "9": 77,
+          "10": 106,
+          "11": 86,
+          "12": 80,
+          "13": 76,
+          "14": 64,
+          "15": 79,
+          "16": 55,
+          "17": 32,
+          "18": 33,
+          "19": 20,
+          "20": 12
+        }
+      }
+    }
+  },
+  "sokoban_train_seed_range": [
+    0,
+    99999
+  ],
+  "nestful": {
+    "total_instances": 1861,
+    "filter_reasons": {
+      "ok": 1858,
+      "final_mismatch": 3
+    },
+    "executable": 1858,
+    "executable_by_bucket": {
+      "2": 606,
+      "3": 407,
+      "4+": 845
+    },
+    "counts": {
+      "train": {
+        "2": 424,
+        "3": 285,
+        "4+": 592
+      },
+      "val": {
+        "2": 61,
+        "3": 41,
+        "4+": 84
+      },
+      "test": {
+        "2": 121,
+        "3": 81,
+        "4+": 169
+      }
+    }
+  }
+}

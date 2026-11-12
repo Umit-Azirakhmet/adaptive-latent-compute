@@ -174,11 +174,9 @@ def score_with_official_scorer(
 
     _ensure_nestful_on_path()
     # Never write .pyc into the vendor checkout (it tracks a __pycache__ file).
+    # (the scorer also imports the tool files while computing the win rate).
     _dwb, sys.dont_write_bytecode = sys.dont_write_bytecode, True
-    try:
-        from scorer import calculate_scores, print_result  # type: ignore
-    finally:
-        sys.dont_write_bytecode = _dwb
+    from scorer import calculate_scores, print_result  # type: ignore
 
     executable_func_dir = executable_func_dir or str(NESTFUL_FUNCS)
     try:
@@ -186,6 +184,7 @@ def score_with_official_scorer(
         print_result(result, model_name)
         return result
     finally:
+        sys.dont_write_bytecode = _dwb
         # Upstream scorer installs SIGALRM and can leave it armed on some paths.
         try:
             signal.alarm(0)
