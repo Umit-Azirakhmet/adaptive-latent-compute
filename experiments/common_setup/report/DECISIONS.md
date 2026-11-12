@@ -97,3 +97,12 @@ Each entry: **what** · **why** · **what I chose**.
 - Steps are counted in examples (16 per step, 833 steps for 13,316 examples), identical for both models; micro-batches are regrouped by length *within* a step (token budget 16,384) — the step's token-mean loss is unchanged (dry-run losses identical to 3 decimals), ~17% faster. A 32k budget was slower.
 - Warmup 3% then cosine to 0; AdamW (β 0.9/0.999, wd 0); grad clip 1.0; LoRA dropout 0.05 (not in the spec; standard); adapters in fp32 over bf16 weights; gradient checkpointing (non-reentrant).
 - **Qwen is trained on the A100 too** (spec: 3090 #1), because only the A100 is on this host; same code and config, so the comparison is unaffected.
+
+## D17 — Non-JSON tool feedback crashed interactive NESTful prompts (found during base G1)
+- **What:** some executable NESTful functions return `bytes`; `build_interactive_messages` used plain
+  `json.dumps(feedback)` and raised `TypeError`, killing the base G1 runs at `ouro_base` NESTful d=3 and
+  `qwen_base` NESTful (the Sokoban results and `ouro_base` NESTful d=1/2 had already completed and are unaffected).
+- **Chosen:** `alc/nestful/interactive.py::_dumps`, i.e. `json.dumps(..., default=_json_default)`
+  (bytes → UTF-8 with backslash escapes, numpy → list, set → sorted list, else `str`). Output is byte-identical for
+  JSON-native values, so SFT prompts (built from gold replays) are unchanged. Test: `tests/test_interactive_feedback.py`.
+- The failed conditions were re-run after the fix (`outputs/common_setup/g1_*_base_rerun.log`).

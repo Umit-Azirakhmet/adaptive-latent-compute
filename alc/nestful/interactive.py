@@ -100,6 +100,23 @@ def answers_match(pred: Any, gold: Any) -> bool:
     return False
 
 
+
+def _json_default(o: Any) -> Any:
+    """Fallback for tool outputs json can't encode (e.g. ``bytes`` from executable functions)."""
+    if isinstance(o, (bytes, bytearray)):
+        return bytes(o).decode("utf-8", errors="backslashreplace")
+    if hasattr(o, "tolist"):
+        return o.tolist()
+    if isinstance(o, (set, frozenset)):
+        return sorted(o, key=repr)
+    return str(o)
+
+
+def _dumps(obj: Any) -> str:
+    """``json.dumps`` that never raises on tool feedback; identical output for JSON-native values."""
+    return json.dumps(obj, default=_json_default)
+
+
 def build_interactive_messages(
     sample: NestfulSample,
     history: List[Dict[str, Any]],
@@ -114,7 +131,7 @@ def build_interactive_messages(
     else:
         last = history[-1]
         user = (
-            f"Tool feedback: {json.dumps(last['feedback'])}\n\n"
+            f"Tool feedback: {_dumps(last['feedback'])}\n\n"
             "If more tools are needed, emit the next tool call JSON object. "
             "If the nested computation is complete, emit {\"final_answer\": <value>}."
         )
@@ -136,12 +153,12 @@ def build_interactive_messages(
             {"role": "user", "content": first_user},
         ]
         for h in history:
-            messages.append({"role": "assistant", "content": json.dumps(h["action"])})
+            messages.append({"role": "assistant", "content": _dumps(h["action"])})
             messages.append(
                 {
                     "role": "user",
                     "content": (
-                        f"Tool feedback: {json.dumps(h['feedback'])}\n\n"
+                        f"Tool feedback: {_dumps(h['feedback'])}\n\n"
                         "If more tools are needed, emit the next tool call JSON object. "
                         "If the nested computation is complete, emit {\"final_answer\": <value>}."
                     ),
