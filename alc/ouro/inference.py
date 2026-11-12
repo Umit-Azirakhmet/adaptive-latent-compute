@@ -15,46 +15,19 @@ model-card ``4.54.1`` guidance is stale — see HF discussion #14).
 from __future__ import annotations
 
 import time
-from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Sequence, Union
 
 import torch
 from transformers import AutoConfig, AutoModelForCausalLM, AutoTokenizer
 
+from alc.interfaces.policy import GenerationConfig, InferenceResult  # noqa: F401 (re-export)
 from alc.ouro.flops import build_compute_info
 
 
 DEFAULT_MODEL_ID = "ByteDance/Ouro-1.4B"
 
 
-@dataclass
-class GenerationConfig:
-    max_new_tokens: int = 256
-    temperature: float = 0.0
-    top_p: float = 1.0
-    top_k: int = 0
-    do_sample: bool = False
-    repetition_penalty: float = 1.0
-    stop_strings: Optional[List[str]] = None
-    # When True, stop once a top-level JSON array in the generated suffix closes.
-    # Safer than stop_strings=[']'] which can fire inside nested lists.
-    stop_on_complete_json_array: bool = False
-    # True constrained decoding via lm-format-enforcer (token masking).
-    # When enabled, ``json_schema`` must be set. Does not change recurrent depth.
-    constrained_decoding: bool = False
-    json_schema: Optional[Dict[str, Any]] = None
-
-
-@dataclass
-class InferenceResult:
-    text: str
-    prompt_tokens: int
-    generated_tokens: int
-    depth: int
-    latency_s: float
-    compute: Dict[str, Any]
-    raw_ids: Optional[List[int]] = None
-    meta: Dict[str, Any] = field(default_factory=dict)
+# GenerationConfig / InferenceResult live in alc.interfaces.policy (G0); re-exported here.
 
 
 class OuroEngine:
