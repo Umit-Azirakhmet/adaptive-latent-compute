@@ -18,7 +18,7 @@ from typing import Any, Dict, List, Optional
 from alc.nestful.executor import execute_one_call
 from alc.nestful.format_utils import parse_interactive_object
 from alc.nestful.official_eval import NestfulSample
-from alc.ouro.inference import GenerationConfig, OuroEngine
+from alc.interfaces.policy import GenerationConfig, merge_gen_config
 from alc.jsonlog.jsonl_logger import JSONLLogger, TurnRecord
 
 
@@ -48,8 +48,11 @@ DEFAULT_INTERACTIVE_GEN = {
     "do_sample": False,
     "temperature": 0.0,
     "repetition_penalty": 1.0,
-    # Do NOT stop on '}' — it truncates mid-object before label/closing.
+    # Do NOT stop on '}' — it truncates mid-object before label/closing. Instead stop
+    # once the first top-level JSON object is complete (brace-aware), or at <|im_end|>.
     "stop_strings": None,
+    "stop_on_complete_json_object": True,
+    "stop_on_turn_end": True,
 }
 
 
@@ -128,7 +131,7 @@ def build_interactive_messages(
 
 
 def run_interactive_episode(
-    engine: OuroEngine,
+    engine: Any,
     sample: NestfulSample,
     *,
     max_turns: int = 8,
@@ -138,10 +141,8 @@ def run_interactive_episode(
     constrained_decoding: bool = False,
 ) -> InteractiveEpisodeResult:
     del icl_count  # format demos replace nested ICL sequences
-    base_kwargs = dict(DEFAULT_INTERACTIVE_GEN)
-    if gen_config is not None:
-        for k, v in gen_config.__dict__.items():
-            base_kwargs[k] = v
+    # Only fields the caller explicitly set override the defaults.
+    base_kwargs = merge_gen_config(DEFAULT_INTERACTIVE_GEN, gen_config).to_dict()
     history: List[Dict[str, Any]] = []
     variable_map: Dict[str, Dict[str, Any]] = {}
     predicted_answer = None

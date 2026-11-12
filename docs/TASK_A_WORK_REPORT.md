@@ -1,5 +1,14 @@
 # Task A Work Report
 
+> **Status (2026-11-11, Stage 0): partly outdated.** Still accurate: the design of the
+> Ouro/NESTful/Sokoban pipelines and the Task A measurements. Superseded:
+> (1) the FLOPs formula in §4.3 was 4× too low — now `2·P_block·d·(prefill+gen) + 2·P_head·gen`
+> (`docs/FLOPS.md`); (2) the JSON-array stopper never fired with the `[` prefill and missed text after `]`;
+> (3) `GenerationConfig` overrides replaced all defaults; (4) `SIGALRM` tool timeouts failed off the
+> main thread (now subprocess workers); (5) the host is now an A100 (`cuda:0` via `configs/common/paths.yaml`),
+> and the model loads from a local path, not the hub; (6) the push in §10.1 has happened.
+> Current status and all Stage 0 changes: `experiments/common_setup/report/` (VERIFY.md, DECISIONS.md).
+
 **Project:** Learning When and Where to Think — RL for Adaptive Latent Computation in Language Model Agents  
 **Scope completed:** Task A only — reusable evaluation infrastructure (no RL training, no adaptive depth controllers)  
 **Host:** 6× RTX 3090, CUDA driver 13.x; experiments on `cuda:2`  

@@ -35,10 +35,10 @@ def main() -> None:
     with open(args.config, "r", encoding="utf-8") as f:
         cfg = yaml.safe_load(f)
 
-    device = args.device or cfg.get("device", "cuda:2")
+    device = args.device or cfg.get("device")
     limit = args.limit if args.limit is not None else cfg.get("limit")
     mode = args.mode or cfg.get("mode", "official")
-    engine = OuroEngine(model_id=cfg["model_id"], depth=int(cfg["depth"]), device=device)
+    engine = OuroEngine(model_id=cfg.get("model_id"), depth=int(cfg["depth"]), device=device)
     gen = GenerationConfig(**cfg.get("generation", {}))
     samples = load_nestful_samples(limit=limit)
     out_dir = Path(cfg.get("output_dir", "outputs/eval/nestful"))

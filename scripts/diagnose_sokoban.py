@@ -82,8 +82,8 @@ def summarize_episodes(episodes: List[Dict[str, Any]]) -> Dict[str, Any]:
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--device", default="cuda:2")
-    parser.add_argument("--model-id", default="ByteDance/Ouro-1.4B")
+    parser.add_argument("--device", default=None)
+    parser.add_argument("--model-id", default=None)  # None -> paths.yaml base_models.ouro
     parser.add_argument("--seeds", default=",".join(str(s) for s in DEFAULT_SEEDS))
     parser.add_argument("--depths", default="1,2,3,4")
     parser.add_argument("--max-turn", type=int, default=5)

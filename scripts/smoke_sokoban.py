@@ -27,8 +27,8 @@ def main() -> None:
     with open(args.config, "r", encoding="utf-8") as f:
         cfg = yaml.safe_load(f)
 
-    device = args.device or cfg.get("device", "cuda:2")
-    engine = OuroEngine(model_id=cfg["model_id"], depth=int(cfg["depth"]), device=device)
+    device = args.device or cfg.get("device")
+    engine = OuroEngine(model_id=cfg.get("model_id"), depth=int(cfg["depth"]), device=device)
     gen = GenerationConfig(**cfg.get("generation", {}))
     env_cfg = dict(cfg.get("env", {}))
     if "dim_room" in env_cfg:

@@ -1,6 +1,6 @@
-model_id: ByteDance/Ouro-1.4B
-device: cuda:2
-depth: 4
+model_id: null  # null -> base_models.ouro in configs/common/paths.yaml (device from there too)
+# Depth is a sweep parameter (01_common_setup §0; the diagnosis recommends 2 for *base* Ouro).
+depths: [1, 2, 3, 4]
 seeds: [15, 22, 40, 46, 1, 6, 3, 4]
 max_turn: 5
 max_actions_per_traj: 10

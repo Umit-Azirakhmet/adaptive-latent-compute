@@ -50,6 +50,14 @@ def load_sokoban_classes() -> Tuple[Any, Any]:
     _ensure_pkg("ragen.env")
     _ensure_pkg("ragen.env.sokoban")
 
+    _dwb, sys.dont_write_bytecode = sys.dont_write_bytecode, True  # keep vendor tree pristine
+    try:
+        return _load_all()
+    finally:
+        sys.dont_write_bytecode = _dwb
+
+
+def _load_all() -> Tuple[Any, Any]:
     _load("ragen.utils", RAGEN_ROOT / "ragen" / "utils.py")
     _load("ragen.env.base", RAGEN_ROOT / "ragen" / "env" / "base.py")
     config_mod = _load(

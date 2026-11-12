@@ -26,7 +26,8 @@ from alc.nestful.paths import (
     NESTFUL_SRC,
     require_nestful,
 )
-from alc.ouro.inference import GenerationConfig, OuroEngine
+from alc.interfaces.policy import Context, GenerationConfig, merge_gen_config
+from alc.nestful.stopping import truncate_to_first_top_level
 from alc.jsonlog.jsonl_logger import JSONLLogger, TurnRecord
 
 
@@ -172,7 +173,12 @@ def score_with_official_scorer(
     import signal
 
     _ensure_nestful_on_path()
-    from scorer import calculate_scores, print_result  # type: ignore
+    # Never write .pyc into the vendor checkout (it tracks a __pycache__ file).
+    _dwb, sys.dont_write_bytecode = sys.dont_write_bytecode, True
+    try:
+        from scorer import calculate_scores, print_result  # type: ignore
+    finally:
+        sys.dont_write_bytecode = _dwb
 
     executable_func_dir = executable_func_dir or str(NESTFUL_FUNCS)
     try:
@@ -189,7 +195,7 @@ def score_with_official_scorer(
 
 
 def run_official_inference(
-    engine: OuroEngine,
+    engine: Any,
     samples: Iterable[NestfulSample],
     *,
     icl_count: int = 3,
@@ -203,11 +209,8 @@ def run_official_inference(
     of tool-call objects (syntax only). Assistant ``[`` prefill is skipped so the
     schema owns the opening bracket; the official Hammer scorer is unchanged.
     """
-    base = dict(DEFAULT_OFFICIAL_GEN)
-    if gen_config is not None:
-        # Caller-supplied fields override defaults.
-        for k, v in gen_config.__dict__.items():
-            base[k] = v
+    # Only fields the caller explicitly set override the validated defaults.
+    base = merge_gen_config(DEFAULT_OFFICIAL_GEN, gen_config).to_dict()
     if constrained_decoding:
         from alc.constrained.schemas import official_tool_call_array_schema
 
@@ -227,11 +230,17 @@ def run_official_inference(
             generated_text = result.text
             prefill_used = ""
         else:
-            # Force JSON-array mode via assistant prefill (not post-hoc repair).
+            # Force JSON-array mode via assistant prefill (not post-hoc repair). The
+            # prefill is passed as Context.prefill so the array stopper sees the '['.
             prompt_pref = prompt + OURO_ASSISTANT_PREFILL
-            result = engine.generate(prompt_pref, gen_config=gen_config)
+            result = engine.generate(Context(text=prompt, prefill=OURO_ASSISTANT_PREFILL), gen_config=gen_config)
             generated_text = OURO_ASSISTANT_PREFILL + result.text
             prefill_used = OURO_ASSISTANT_PREFILL
+        raw_generated_text = generated_text
+        if gen_config.stop_on_complete_json_array or constrained_decoding:
+            # The stopper checks every few tokens, so it can overshoot the closing ']' by
+            # a few tokens; cut exactly where a perfect stop would have (first top-level array).
+            generated_text = truncate_to_first_top_level(generated_text, "[")
         # Match upstream eval.py serialization for scorer compatibility.
         row = {
             "sample_id": sample.sample_id,
@@ -240,7 +249,9 @@ def run_official_inference(
             "gold_answer": json.dumps(sample.gold_answer),
             "tools": json.dumps(sample.tools),
             "generated_text": generated_text,
-            "actual_model": engine.model_id,
+            "generated_text_raw": raw_generated_text,
+            "actual_model": getattr(engine, "name", engine.model_id),
+            "model_path": engine.model_id,
             "parser_model_name": OFFICIAL_PARSER_MODEL_NAME,
             "depth": result.depth,
             "latency_s": result.latency_s,

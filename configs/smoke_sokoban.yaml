@@ -1,5 +1,4 @@
-model_id: ByteDance/Ouro-1.4B
-device: cuda:2
+model_id: null  # null -> base_models.ouro in configs/common/paths.yaml (device from there too)
 depth: 2  # best easy-puzzle success among {1,2,3,4} for base Ouro
 # Easy reproducible seeds (BFS length 1–2); see docs/SOKOBAN_DIAGNOSIS.md
 seeds: [15, 22, 1, 6]

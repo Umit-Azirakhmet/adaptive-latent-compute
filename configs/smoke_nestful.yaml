@@ -1,5 +1,4 @@
-model_id: ByteDance/Ouro-1.4B
-device: cuda:2
+model_id: null  # null -> base_models.ouro in configs/common/paths.yaml (device from there too)
 # Depth 3 is the sweet spot for official JSON-list format on Ouro-1.4B
 # (see docs/FORMAT_DIAGNOSIS.md). Depth 1 yields empty []; depth 2 often loops.
 depth: 3

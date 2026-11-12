@@ -1,66 +1,96 @@
-"""FLOPs accounting for Ouro recurrent-depth inference.
+"""Compute accounting (01_common_setup §8). Shared by Ouro and Qwen.
 
-Methodology
------------
-1. **Measured (preferred when available):** CUDA event wall-time latency per
-   generate call, plus optional ``torch.profiler`` CUDA FLOP counters when the
-   profiler reports them for the device/kernel set in use.
-2. **Analytical estimate (always logged):** For a decoder-only Transformer with
-   shared recurrent stack of ``L`` layers applied ``d`` times per token:
+(a) Normalised compute (the proposal's metric; Ouro only)::
 
-       FLOPs ≈ 2 * N_active * T_forward
+    C_compute(τ) = Σ_t d_t · n_t / (d_max · Σ_t n_t),  d_max = 4,  n_t = generated tokens in turn t
 
-   where ``N_active ≈ d * (N_params / d_max)`` for weight-tied LoopLMs whose
-   reported parameter count already folds in one copy of the shared stack, and
-   ``T_forward`` is the number of tokens processed in the forward passes of
-   generation (prompt tokens once + approximately one forward per new token).
+(b) Approximate FLOPs, comparable across models::
 
-   More precisely for Ouro-1.4B (HF card: 24 layers, hidden 2048, vocab 49152,
-   recurrent steps up to 4):
+    FLOPs ≈ 2 · P_block · d · (prefill_tokens + generated_tokens) + 2 · P_head · generated_tokens
 
-       N_unique ≈ 1.4e9  (unique trainable weights; stack shared across depth)
-       effective_layer_passes = d * L
-       vs baseline_at_d_max = d_max * L
-       scale = d / d_max
-       estimated_forward_flops ≈ 2 * N_unique * scale * tokens_processed
+* Ouro: ``P_block`` = parameters of the shared 24-layer block (+ final norm), applied
+  ``d`` times per token. ``P_head`` = LM head.
+* Qwen: ``P_block`` = all non-embedding, non-head parameters, ``d = 1``.
+* Counts are read from the loaded weights (:func:`count_params`). The constants below
+  are those counts (measured 2026-11-11 from the local checkpoints) and are only used
+  when no model is at hand (unit tests, offline analysis).
+* The embedding lookup has no matmul and is excluded; the LM head is applied only to
+  generated positions (prefill needs logits for the last position only).
 
-   This is an **estimate**, labeled ``flops_kind="estimate"``. Measured profiler
-   totals use ``flops_kind="measured"``. Latency is always wall-clock and is not
-   converted into FLOPs unless profiler counters are present.
-
-References: ByteDance/Ouro-1.4B model card (`total_ut_steps`); Kaplan et al.
-scaling laws FLOP≈2ND heuristic for dense transformers.
+The previous Task A formula ``2·N·(d/d_max)·T`` was 4× too low (it made depth 4 cost a
+single pass). Results stay labelled ``flops_kind="estimate"``; latency is logged
+separately as the empirical proxy and only compared within one GPU type.
 """
 
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Optional, Sequence
 
-
-OURO_1_4B_UNIQUE_PARAMS = 1.4e9
+# Measured from the loaded bf16 checkpoints (sum of parameter numels).
+OURO_P_BLOCK = 1_233_321_984 + 2_048          # 24 decoder layers + final RMSNorm
+OURO_P_HEAD = 100_663_296                     # lm_head (49152 × 2048), untied
+QWEN_P_BLOCK = 1_409_408_000 + 2_048          # 28 decoder layers + final RMSNorm
+QWEN_P_HEAD = 311_164_928                     # lm_head (151936 × 2048), tied to embeddings
 OURO_DEFAULT_D_MAX = 4
+# Kept for backward compatibility with Task A imports; no longer used in the formula.
+OURO_1_4B_UNIQUE_PARAMS = 1_434_652_673
+
+FLOPS_METHODOLOGY = (
+    "estimate: 2*P_block*depth*(prefill_tokens+generated_tokens) + 2*P_head*generated_tokens; "
+    "P_block/P_head from loaded weights (01_common_setup §8)"
+)
 
 
-@dataclass
-class ComputeInfo:
-    depth: int
-    d_max: int = OURO_DEFAULT_D_MAX
-    unique_params: float = OURO_1_4B_UNIQUE_PARAMS
-    prompt_tokens: int = 0
-    generated_tokens: int = 0
-    latency_s: float = 0.0
-    flops_estimate: Optional[float] = None
-    flops_measured: Optional[float] = None
-    flops_kind: str = "estimate"
-    flops_methodology: str = (
-        "estimate: 2 * unique_params * (depth/d_max) * tokens_processed; "
-        "tokens_processed ≈ prompt_tokens + generated_tokens (causal generate)"
-    )
-    notes: str = ""
+@dataclass(frozen=True)
+class ParamCounts:
+    block: int
+    head: int
+    embed: int
+    other: int
+    total_unique: int
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> Dict[str, int]:
         return asdict(self)
+
+
+def count_params(model: Any) -> ParamCounts:
+    """Split a HF causal LM's parameters into block / head / embedding / other.
+
+    Works for Ouro (``model.model.{layers,norm,embed_tokens,early_exit_gate}``) and Qwen.
+    Accepts a PEFT-wrapped model (LoRA params are counted in ``other``: they are
+    merged for inference and don't change the FLOPs of the base matmuls materially).
+    """
+    base = model
+    while hasattr(base, "get_base_model") and base is not getattr(base, "get_base_model")():
+        base = base.get_base_model()
+    inner = base.model
+
+    def n(mod: Any) -> int:
+        return sum(p.numel() for name, p in mod.named_parameters() if "lora_" not in name)
+
+    block = n(inner.layers) + n(inner.norm)
+    head = int(base.lm_head.weight.numel())
+    embed = int(inner.embed_tokens.weight.numel())
+    total_unique = sum(p.numel() for p in {id(p): p for p in base.parameters()}.values())
+    tied = base.lm_head.weight.data_ptr() == inner.embed_tokens.weight.data_ptr()
+    other = total_unique - block - embed - (0 if tied else head)
+    return ParamCounts(block=block, head=head, embed=embed, other=int(other), total_unique=int(total_unique))
+
+
+def estimate_flops(
+    p_block: float,
+    p_head: float,
+    depth: int,
+    prefill_tokens: int,
+    generated_tokens: int,
+) -> float:
+    """§8 (b): ``2·P_block·d·(prefill+generated) + 2·P_head·generated``."""
+    if depth < 1:
+        raise ValueError(f"depth must be >= 1, got {depth}")
+    prefill = max(0, int(prefill_tokens))
+    gen = max(0, int(generated_tokens))
+    return 2.0 * float(p_block) * depth * (prefill + gen) + 2.0 * float(p_head) * gen
 
 
 def estimate_ouro_flops(
@@ -68,15 +98,41 @@ def estimate_ouro_flops(
     prompt_tokens: int,
     generated_tokens: int,
     *,
-    unique_params: float = OURO_1_4B_UNIQUE_PARAMS,
-    d_max: int = OURO_DEFAULT_D_MAX,
+    p_block: float = OURO_P_BLOCK,
+    p_head: float = OURO_P_HEAD,
+    **_legacy: Any,
 ) -> float:
-    """Analytical FLOP estimate for one generate call at fixed recurrent depth."""
-    if depth < 1:
-        raise ValueError(f"depth must be >= 1, got {depth}")
-    tokens_processed = max(0, prompt_tokens) + max(0, generated_tokens)
-    scale = float(depth) / float(d_max)
-    return 2.0 * unique_params * scale * float(tokens_processed)
+    """Ouro FLOPs for one generate call at depth ``depth`` (fixed formula)."""
+    return estimate_flops(p_block, p_head, depth, prompt_tokens, generated_tokens)
+
+
+def c_compute(depths: Sequence[int], generated_tokens: Sequence[int], d_max: int = OURO_DEFAULT_D_MAX) -> Optional[float]:
+    """§8 (a) episode-level C_compute (token-weighted mean depth / d_max). None if no tokens."""
+    total = sum(int(n) for n in generated_tokens)
+    if total == 0:
+        return None
+    return sum(int(d) * int(n) for d, n in zip(depths, generated_tokens)) / (d_max * total)
+
+
+@dataclass
+class ComputeInfo:
+    depth: int
+    d_max: int = OURO_DEFAULT_D_MAX
+    p_block: float = OURO_P_BLOCK
+    p_head: float = OURO_P_HEAD
+    prompt_tokens: int = 0
+    generated_tokens: int = 0
+    latency_s: float = 0.0
+    flops_estimate: Optional[float] = None
+    flops_measured: Optional[float] = None
+    flops_kind: str = "estimate"
+    flops_methodology: str = FLOPS_METHODOLOGY
+    c_compute_turn: Optional[float] = None
+    executed_depth: Optional[int] = None
+    notes: str = ""
+
+    def to_dict(self) -> Dict[str, Any]:
+        return asdict(self)
 
 
 def build_compute_info(
@@ -86,27 +142,34 @@ def build_compute_info(
     latency_s: float,
     *,
     flops_measured: Optional[float] = None,
-    unique_params: float = OURO_1_4B_UNIQUE_PARAMS,
+    p_block: float = OURO_P_BLOCK,
+    p_head: float = OURO_P_HEAD,
     d_max: int = OURO_DEFAULT_D_MAX,
+    executed_depth: Optional[int] = None,
     notes: str = "",
+    **_legacy: Any,
 ) -> ComputeInfo:
-    est = estimate_ouro_flops(
-        depth,
-        prompt_tokens,
-        generated_tokens,
-        unique_params=unique_params,
-        d_max=d_max,
-    )
-    kind = "measured" if flops_measured is not None else "estimate"
+    """Per-call compute record.
+
+    ``depth`` is the depth that defines the action (realized depth; d_t in C_compute).
+    ``executed_depth`` is the number of loops actually run when it differs (Ouro HF gate
+    mode runs all loops and only *selects* the exit), and is what FLOPs use.
+    ``d_max=1`` (dense) disables ``c_compute_turn``.
+    """
+    run_depth = executed_depth if executed_depth is not None else depth
+    est = estimate_flops(p_block, p_head, max(1, int(round(run_depth))), prompt_tokens, generated_tokens)
     return ComputeInfo(
         depth=depth,
         d_max=d_max,
-        unique_params=unique_params,
+        p_block=p_block,
+        p_head=p_head,
         prompt_tokens=prompt_tokens,
         generated_tokens=generated_tokens,
         latency_s=latency_s,
         flops_estimate=est,
         flops_measured=flops_measured,
-        flops_kind=kind,
+        flops_kind="measured" if flops_measured is not None else "estimate",
+        c_compute_turn=(float(depth) / d_max) if d_max > 1 else None,
+        executed_depth=run_depth,
         notes=notes,
     )

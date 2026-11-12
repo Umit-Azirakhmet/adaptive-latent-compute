@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """NESTful format diagnostics with controlled ablations (official vs interactive).
 
-Runs on cuda:2 by default. Does not modify Sokoban / Ouro depth logic.
+Device comes from configs/common/paths.yaml (or --device). Does not modify Sokoban / Ouro depth logic.
 Does not silently repair invalid model outputs.
 """
 
@@ -252,8 +252,8 @@ def run_depth_sweep(model_id: str, device: str, samples, depths: List[int], out_
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--device", default="cuda:2")
-    parser.add_argument("--model-id", default="ByteDance/Ouro-1.4B")
+    parser.add_argument("--device", default=None)
+    parser.add_argument("--model-id", default=None)  # None -> paths.yaml base_models.ouro
     parser.add_argument("--depth", type=int, default=2)
     parser.add_argument("--limit", type=int, default=10)
     parser.add_argument(
