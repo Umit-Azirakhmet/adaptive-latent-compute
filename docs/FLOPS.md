@@ -1,4 +1,4 @@
-# FLOPs methodology (Task A)
+# FLOPs methodology
 
 ## Labels
 
