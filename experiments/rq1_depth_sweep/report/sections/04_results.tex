@@ -1,0 +1,32 @@
+\section{Results}
+\subsection{Evaluation A (episodes)}
+\begin{figure}[h]\centering
+\includegraphics[width=\linewidth]{figures/rq1_success_vs_depth}
+\caption{Success vs depth; Qwen dashed.}\label{fig:rq1-succ}
+\end{figure}
+\begin{figure}[h]\centering
+\includegraphics[width=0.9\linewidth]{figures/rq1_format_validity_vs_depth}
+\caption{Valid-format rate vs depth ($\pm$ constrained).}\label{fig:rq1-fmt}
+\end{figure}
+\begin{table}[h]\centering\scriptsize
+\input{tables/rq1_episode_results}
+\caption{Episode results.}\label{tab:rq1-ep}
+\end{table}
+\begin{table}[h]\centering\scriptsize
+\input{tables/rq1_official_nestful}
+\caption{Official NESTful (separate metric family).}\label{tab:rq1-off}
+\end{table}
+
+\subsection{Evaluation B (per-turn)}
+\begin{figure}[h]\centering
+\includegraphics[width=\linewidth]{figures/rq1_turn_accuracy_by_type}
+\caption{Per-turn accuracy by turn type vs depth.}\label{fig:rq1-tt}
+\end{figure}
+\begin{table}[h]\centering\scriptsize
+\input{tables/rq1_turn_type_accuracy}
+\caption{Turn-type accuracy.}\label{tab:rq1-tt}
+\end{table}
+\begin{figure}[h]\centering
+\includegraphics[width=\linewidth]{figures/rq1_gain_by_turn_type}
+\caption{Gain $d=1\to4$ and $d=2\to4$ by turn type / difficulty / position.}\label{fig:rq1-gain}
+\end{figure}

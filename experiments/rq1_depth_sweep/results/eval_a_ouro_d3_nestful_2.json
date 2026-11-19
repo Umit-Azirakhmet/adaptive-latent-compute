@@ -1,0 +1,47 @@
+{
+  "condition": "ouro_d3",
+  "policy": "ouro_sft",
+  "env": "nestful",
+  "difficulty": "2",
+  "split": "test",
+  "depth": 3,
+  "exit_threshold": 1.0,
+  "constrained": false,
+  "gpu": "NVIDIA A100 80GB PCIe",
+  "metric_family": "nestful_interactive",
+  "n_episodes": 121,
+  "success_rate": 0.6776859504132231,
+  "success_ci95": [
+    0.5950413223140496,
+    0.7603305785123967
+  ],
+  "valid_format_rate": 0.9684466019417476,
+  "per_turn_accuracy": 0.5558252427184466,
+  "per_turn_accuracy_by_type": {
+    "dependency": {
+      "acc": 0.8,
+      "n": 85
+    },
+    "planning": {
+      "acc": 0.71900826446281,
+      "n": 121
+    },
+    "recovery": {
+      "acc": 0.051094890510948905,
+      "n": 137
+    },
+    "routine": {
+      "acc": 0.9710144927536232,
+      "n": 69
+    }
+  },
+  "mean_turns": 3.4049586776859506,
+  "mean_tokens_gen": 110.43801652892562,
+  "mean_tokens_prefill": 6331.107438016529,
+  "mean_flops": 47689310983362.65,
+  "mean_latency_s": 9.132709305260084,
+  "mean_C_compute": 0.75,
+  "echo_trap_rate": 0.08264462809917356,
+  "wall_time_s": 1109.7926290035248,
+  "mean_valid_format_rate": 0.9684466019417476
+}

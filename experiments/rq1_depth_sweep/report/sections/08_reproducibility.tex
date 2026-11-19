@@ -1,0 +1,25 @@
+\section{Reproducibility}
+\begin{verbatim}
+export ALC_PATHS=configs/common/paths_3090.yaml
+export HF_HUB_OFFLINE=1
+# Eval B states (once)
+python experiments/rq1_depth_sweep/scripts/run_eval_b.py --build-states
+# Eval B conditions
+for d in 1 2 3 4; do
+  python experiments/rq1_depth_sweep/scripts/run_eval_b.py --policy ouro_sft --depth $d
+done
+python experiments/rq1_depth_sweep/scripts/run_eval_b.py --policy qwen_sft
+# Eval A
+for d in 1 2 3 4; do
+  python experiments/rq1_depth_sweep/scripts/run_eval_a.py --policy ouro_sft --depth $d --env all
+done
+for t in 0.3 0.5 0.7 0.9; do
+  python experiments/rq1_depth_sweep/scripts/run_eval_a.py --policy ouro_sft --depth 4 --exit-threshold $t --env all
+done
+python experiments/rq1_depth_sweep/scripts/run_eval_a.py --policy qwen_sft --env all
+# Constrained secondary + official NESTful + oracle + figures
+python experiments/rq1_depth_sweep/analysis/make_tables.py
+python experiments/rq1_depth_sweep/analysis/make_figures.py
+\end{verbatim}
+Adapters: \texttt{ouro\_sft}, \texttt{qwen\_sft} under \texttt{/backup/users/achowd10/models/adapters/} (read-only).
+Dated run log: see notebook and \texttt{results/*.json}.

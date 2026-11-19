@@ -1,0 +1,44 @@
+# RQ1 deviations from designs_to_do/RQ1_depth_sweep.md (also DECISIONS D21+)
+- planned: "Branch name rq1-depth-sweep"
+  done: "Implemented on existing branch rq1-fixed-depth (same tip as stage0-common-setup)"
+  why: "User instruction: do not create or rename branches"
+
+- planned: "vLLM optional speed-up for fixed depth with parity test"
+  done: "Skipped; HF OuroEngine / QwenEngine only"
+  why: "User instruction: HF only; avoids LoRA/vLLM parity risk"
+
+- planned: "bootstrap_ci with 10k resamples (prior agent note)"
+  done: "Reuse eval_g1.bootstrap_ci (n=2000, seed=0)"
+  why: "User instruction: reuse G1 bootstrap"
+
+- planned: "overnight_rq1.sh, preflight, run_manifest, resumable JSONL skip keys"
+  done: "Not added"
+  why: "User instruction: build only what the plan §8 asks for plus the results notebook"
+
+- planned: "Sokoban constrained decoding secondary view"
+  done: "Added sokoban_action_schema (RegexParser Up|Down|Left|Right) in alc/constrained"
+  why: "Stage 0 had NESTful-only CD; needed for §3 secondary view on both envs (D21)"
+
+- planned: "Eval B helper as shared library"
+  done: "Replay helpers live inside run_eval_b.py"
+  why: "User instruction; keeps frozen alc interfaces unchanged"
+
+- planned: "report/DECISIONS.md at repo root"
+  done: "Appended D21+ to experiments/common_setup/report/DECISIONS.md"
+  why: "That is where D0–D20 already live"
+
+- planned: "GPU RTX 3090 #2"
+  done: "Scripts parameterized by ALC_DEVICE / paths_3090.yaml; this host exposed NVIDIA A100 80GB for the first full sweep"
+  why: "Single-GPU one-model-at-a-time; latency only compared within the logged GPU name"
+
+- planned: "Eval B scores by replaying env every turn"
+  done: "Saved messages + checker snapshots used at score time; solvers cached per (seed, difficulty)"
+  why: "Same prompts/judgments; large speedup without changing the protocol"
+
+- planned: "Logit-lens per loop on a 200-state sample (§6.2)"
+  done: "Deferred (time)"
+  why: "Marked optional 'if time' in the plan; H1/G3 do not require it"
+
+- planned: "Eval A uninterrupted across all conditions"
+  done: "Crashed on ouro_d3 NESTful (tuple keys in tool_feedback); fixed via JSONL sanitize (D24) and resumed with --skip-existing"
+  why: "Some NESTful executable tools return dicts with tuple keys; json.dumps default= only covers values"

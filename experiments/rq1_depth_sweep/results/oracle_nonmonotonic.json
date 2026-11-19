@@ -1,0 +1,47 @@
+{
+  "n_states": 10225,
+  "nonmonotonic_states": 1831,
+  "nonmonotonic_rate": 0.17907090464547679,
+  "nonmonotonic_by_depth_pair": {
+    "d1_ok_d2_wrong": 835,
+    "d1_ok_d3_wrong": 549,
+    "d1_ok_d4_wrong": 531,
+    "d2_ok_d3_wrong": 505,
+    "d2_ok_d4_wrong": 577,
+    "d3_ok_d4_wrong": 529
+  },
+  "nonmonotonic_by_turn_type_pair": {
+    "dependency|d1_ok_d2_wrong": 337,
+    "dependency|d1_ok_d3_wrong": 106,
+    "dependency|d1_ok_d4_wrong": 78,
+    "dependency|d2_ok_d3_wrong": 117,
+    "dependency|d2_ok_d4_wrong": 116,
+    "dependency|d3_ok_d4_wrong": 94,
+    "planning|d1_ok_d2_wrong": 69,
+    "planning|d1_ok_d3_wrong": 74,
+    "planning|d1_ok_d4_wrong": 61,
+    "planning|d2_ok_d3_wrong": 154,
+    "planning|d2_ok_d4_wrong": 122,
+    "planning|d3_ok_d4_wrong": 137,
+    "recovery|d1_ok_d2_wrong": 210,
+    "recovery|d1_ok_d3_wrong": 165,
+    "recovery|d1_ok_d4_wrong": 166,
+    "recovery|d2_ok_d3_wrong": 30,
+    "recovery|d2_ok_d4_wrong": 33,
+    "recovery|d3_ok_d4_wrong": 45,
+    "routine|d1_ok_d2_wrong": 219,
+    "routine|d1_ok_d3_wrong": 204,
+    "routine|d1_ok_d4_wrong": 226,
+    "routine|d2_ok_d3_wrong": 204,
+    "routine|d2_ok_d4_wrong": 306,
+    "routine|d3_ok_d4_wrong": 253
+  },
+  "oracle_depth_hist": {
+    "4": 867,
+    "2": 2206,
+    "3": 2810,
+    "1": 1934,
+    "none": 2408
+  },
+  "fraction_need_depth_gt_1": 0.5753545232273839
+}

@@ -1,0 +1,5 @@
+\section*{Summary}
+RQ1 asks where recurrent depth helps along multi-turn agent trajectories.
+We sweep \texttt{ouro\_sft} at fixed depths $d\in\{1,2,3,4\}$ (gate off), Ouro's exit gate at $\tau\in\{0.3,0.5,0.7,0.9\}$, and \texttt{qwen\_sft} as the dense reference, on the frozen \textbf{test} split (Sokoban: first 300 seeds per difficulty; NESTful: full test, buckets 2/3/4+).
+Evaluation~A reports episode success and valid-format rate; Evaluation~B holds the state fixed and measures per-turn accuracy by turn type; oracle labels $v1$ hand off to RQ3.
+Figures and tables follow \texttt{designs\_to\_do/RQ1\_depth\_sweep.md} §9.

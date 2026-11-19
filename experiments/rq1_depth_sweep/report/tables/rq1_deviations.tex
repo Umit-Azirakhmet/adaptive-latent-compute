@@ -1,0 +1,16 @@
+\begin{tabular}{p{4.2cm}p{4.6cm}p{6cm}}
+\toprule
+Planned & Done & Why \\
+\midrule
+Branch name rq1-depth-sweep & Implemented on existing branch rq1-fixed-depth (same tip as stage0-common-setup) & User instruction: do not create or rename branches \\
+vLLM optional speed-up for fixed depth with parity test & Skipped; HF OuroEngine / QwenEngine only & User instruction: HF only; avoids LoRA/vLLM parity risk \\
+bootstrap\_ci with 10k resamples (prior agent note) & Reuse eval\_g1.bootstrap\_ci (n=2000, seed=0) & User instruction: reuse G1 bootstrap \\
+overnight\_rq1.sh, preflight, run\_manifest, resumable JSONL skip keys & Not added & User instruction: build only what the plan §8 asks for plus the results notebook \\
+Sokoban constrained decoding secondary view & Added sokoban\_action\_schema (RegexParser Up|Down|Left|Right) in alc/constrained & Stage 0 had NESTful-only CD; needed for §3 secondary view on both envs (D21) \\
+Eval B helper as shared library & Replay helpers live inside run\_eval\_b.py & User instruction; keeps frozen alc interfaces unchanged \\
+report/DECISIONS.md at repo root & Appended D21+ to experiments/common\_setup/report/DECISIONS.md & That is where D0–D20 already live \\
+GPU RTX 3090 \#2 & Scripts parameterized by ALC\_DEVICE / paths\_3090.yaml; this host exposed NVIDIA A100 80GB for the first full sweep & Single-GPU one-model-at-a-time; latency only compared within the logged GPU name \\
+Eval B scores by replaying env every turn & Saved messages + checker snapshots used at score time; solvers cached per (seed, difficulty) & Same prompts/judgments; large speedup without changing the protocol \\
+Logit-lens per loop on a 200-state sample (§6.2) & Deferred (time) & Marked optional 'if time' in the plan; H1/G3 do not require it \\
+\bottomrule
+\end{tabular}

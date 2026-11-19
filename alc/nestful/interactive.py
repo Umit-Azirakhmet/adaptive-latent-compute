@@ -112,9 +112,22 @@ def _json_default(o: Any) -> Any:
     return str(o)
 
 
+def _sanitize_keys(obj: Any) -> Any:
+    """Stringify non-JSON-safe dict keys (some executable tools return tuple keys)."""
+    if isinstance(obj, dict):
+        out = {}
+        for k, v in obj.items():
+            key = k if isinstance(k, (str, int, float, bool)) or k is None else str(k)
+            out[key] = _sanitize_keys(v)
+        return out
+    if isinstance(obj, (list, tuple)):
+        return [_sanitize_keys(x) for x in obj]
+    return obj
+
+
 def _dumps(obj: Any) -> str:
     """``json.dumps`` that never raises on tool feedback; identical output for JSON-native values."""
-    return json.dumps(obj, default=_json_default)
+    return json.dumps(_sanitize_keys(obj), default=_json_default)
 
 
 def build_interactive_messages(

@@ -135,3 +135,17 @@ Each entry: **what** · **why** · **what I chose**.
 - `ALC_CARD.json.git_commit` is read when the adapter is saved (`0598e36` for both). Ouro's training process started at 22:41 at `c0412b9`; `git diff c0412b9 0598e36` is empty for
   `alc/sft`, `alc/ouro`, `alc/qwen`, `alc/engine_base.py`, `alc/interfaces`, `run_sft.py` and `configs/common/sft.yaml`,
   so the recorded commit reproduces the training code.
+
+### D21. Sokoban constrained decoding (RQ1 secondary view)
+- **What:** Stage 0 left Sokoban unconstrained (valid-action rate already high at $d\ge2$). RQ1 §3 needs a constrained secondary view on both envs.
+- **Chosen:** `alc.constrained.schemas.sokoban_action_schema` + `RegexParser(r"(Up|Down|Left|Right)")` in the enforcer when `_alc_kind=sokoban_action`. NESTful schemas unchanged. Backward compatible.
+
+### D22. RQ1 Eval B prompt rebuild
+- **Chosen:** replay helpers live in `experiments/rq1_depth_sweep/scripts/run_eval_b.py` (no new frozen `alc` API). Prompts rebuilt via `build_messages` / `build_interactive_messages`; `prompt_hash` asserted per state.
+
+### D23. RQ1 scope cuts (user)
+- Branch stays `rq1-fixed-depth` (no rename). No vLLM. No preflight / run_manifest / overnight harness. Bootstrap = G1 (`n=2000`). Deviations listed in `experiments/rq1_depth_sweep/results/deviations.yaml`.
+
+### D24. JSONL crash on NESTful tool results with tuple keys (RQ1 Eval A)
+- **What:** Eval A at `ouro_d3` NESTful died with `TypeError: keys must be str… not tuple` inside `JSONLLogger.log` → `json.dumps(TurnRecord.to_dict())`. Some `executable_functions` return dicts whose keys are tuples; `default=` only rewrites values.
+- **Chosen:** `sanitize_for_json` / `dumps_record` in `alc/jsonlog/jsonl_logger.py` (stringify unsafe keys); same key sanitize in `alc/nestful/interactive.py::_dumps` for prompts. Metrics unchanged. `run_eval_a.py --skip-existing` / `--resume-missing` resume from complete `eval_a_*.json` cells.

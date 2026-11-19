@@ -34,6 +34,47 @@ REQUIRED_FIELDS = (
 )
 
 
+def _json_default(o: Any) -> Any:
+    """Fallback for values ``json`` cannot encode (bytes, numpy, sets, …)."""
+    if isinstance(o, (bytes, bytearray)):
+        return bytes(o).decode("utf-8", errors="backslashreplace")
+    if hasattr(o, "tolist"):
+        try:
+            return o.tolist()
+        except Exception:
+            pass
+    if isinstance(o, (set, frozenset)):
+        return sorted(o, key=repr)
+    return str(o)
+
+
+def sanitize_for_json(obj: Any) -> Any:
+    """Make a structure ``json.dumps``-safe.
+
+    NESTful tool outputs can contain dicts whose keys are tuples (or other non-JSON
+    types). ``json.dumps(..., default=…)`` only rewrites *values*, so those keys
+    raise ``TypeError``. We stringify non-JSON-safe keys; values go through
+    :func:`_json_default` via ``json.dumps`` when writing.
+    """
+    if isinstance(obj, dict):
+        out: Dict[str, Any] = {}
+        for k, v in obj.items():
+            if isinstance(k, (str, int, float, bool)) or k is None:
+                key: Any = k
+            else:
+                key = str(k)
+            out[key] = sanitize_for_json(v)
+        return out
+    if isinstance(obj, (list, tuple)):
+        return [sanitize_for_json(x) for x in obj]
+    return obj
+
+
+def dumps_record(obj: Any) -> str:
+    """Serialize a turn/episode dict for JSONL (safe keys + value fallbacks)."""
+    return json.dumps(sanitize_for_json(obj), ensure_ascii=False, default=_json_default)
+
+
 @dataclass
 class TurnRecord:
     benchmark: str
@@ -169,13 +210,13 @@ class JSONLLogger:
         self._fh = open(self.path, "a", encoding="utf-8")
 
     def log(self, record: Union[TurnRecord, "EpisodeRecord"]) -> None:
-        self._fh.write(json.dumps(record.to_dict(), ensure_ascii=False, default=str) + "\n")
+        self._fh.write(dumps_record(record.to_dict()) + "\n")
         self._fh.flush()
 
     def log_dict(self, payload: Dict[str, Any]) -> None:
         for k in REQUIRED_FIELDS:
             payload.setdefault(k, None)
-        self._fh.write(json.dumps(payload, ensure_ascii=False, default=str) + "\n")
+        self._fh.write(dumps_record(payload) + "\n")
         self._fh.flush()
 
     def close(self) -> None:

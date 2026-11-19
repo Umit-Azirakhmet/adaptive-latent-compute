@@ -1,0 +1,7 @@
+policy: ouro_sft
+depth: 3
+exit_threshold: 1.0
+env: nestful
+difficulty: all
+split: test
+constrained: true
