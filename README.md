@@ -1,74 +1,46 @@
-# Adaptive Latent Compute — Task A
+# Adaptive Latent Compute
 
-Infrastructure for **Learning When and Where to Think — RL for Adaptive Latent Computation in Language Model Agents**.
+**Learning When and Where to Think** — RL for adaptive latent computation in looped LM agents (Ouro-1.4B) vs a dense reference (Qwen3-1.7B), on Sokoban (RAGEN) and NESTful tool use.
 
-Reusable Ouro inference, NESTful evaluation (official + interactive), RAGEN Sokoban rollouts, and structured JSONL logging. **No RL training / adaptive depth controllers yet** (interfaces only).
+Plans: `designs_to_do/` (master plan, common setup, RQ1–RQ4). Shared library: `alc/`. Study outputs: `experiments/*/`. Cross-study artifacts: `artifacts/registry.yaml`.
 
 ## Setup
 
 ```bash
-conda create -n alc python=3.12 -y
-conda activate alc
-pip install -r requirements.txt
-pip install -e .
+conda create -n alc python=3.12 -y && conda activate alc
+pip install -r requirements.txt && pip install -e .
 bash scripts/bootstrap_vendors.sh
 ```
 
-Pinned highlights (`requirements.txt`):
-
-- `transformers==4.57.1` (Ouro card’s `4.54.1` hits a KV-cache bug; HF discussion #14)
-- `torch==2.6.0`
-- `gym` + `gym_sokoban` for RAGEN Sokoban (no full verl install)
-
-Vendors (unmodified): `third_party/NESTFUL`, `third_party/RAGEN` — see `third_party/README.md` and `*.COMMIT` pins.
-
-## Ouro inference
-
-Fixed recurrent depth `d ∈ {1,2,3,4}` via:
-
-- `config.total_ut_steps = d`
-- `config.early_exit_threshold = 1.0` (disable adaptive exit)
-
-API: `alc.ouro.inference.OuroEngine`.
-
-## Benchmarks
-
-### NESTful
-
-- **Official** (`metric_family=nestful_official`): oneshot JSON tool-call array, scored by unmodified `third_party/NESTFUL/src/scorer.py`.
-- **Interactive** (`metric_family=nestful_interactive`): one executable tool call per turn; do not mix with official scores.
-
-Optional true constrained decoding: `docs/CONSTRAINED_DECODING.md`.
-
-### RAGEN Sokoban
-
-Episode rollouts via unmodified `ragen.env.sokoban.SokobanEnv` (loaded without verl). Success = `info["success"]`.
-
-## Eval
-
-```bash
-conda activate alc
-python scripts/eval_nestful.py --config configs/eval_nestful.yaml --device cuda:2
-python scripts/eval_sokoban.py --config configs/eval_sokoban.yaml --device cuda:2
-```
-
-Constrained A/B: `python scripts/compare_constrained.py`.
-
-## JSONL schema
-
-Each turn logs: `benchmark`, `sample_id`, `turn`, `observation`, `action`,
-`tool_feedback`, `depth`, `generated_tokens`, `latency_s`, `reward`, `success`,
-`compute` (see `docs/FLOPS.md`).
+Vendors (pinned, do not edit): `third_party/NESTFUL`, `third_party/RAGEN`. Machine paths: gitignored `configs/common/paths_*.yaml` (`ALC_PATHS`).
 
 ## Layout
 
 ```
-alc/                 # library code
-configs/             # eval YAML
-scripts/             # eval + vendor bootstrap
-docs/                # FLOPs, constrained decoding, agent diagrams
-third_party/         # pinned upstream checkouts (do not edit)
-outputs/             # local results (gitignored)
+alc/                  # shared library (engines, envs, checkers, logging, SFT/RL stubs)
+configs/common/       # splits, SFT/GRPO configs, path examples
+experiments/          # common_setup, rq1_depth_sweep, rq2_*, rq3_*, rq4_*
+designs_to_do/        # study plans
+artifacts/             # registry of hand-offs (checkpoints, labels)
+docs/                 # FLOPs, constrained decoding, …
+third_party/          # upstream pins
+outputs/              # raw logs / local runs (gitignored)
 ```
 
-Future stubs (unimplemented): `alc.interfaces.planner_executor`, `alc.interfaces.rl`.
+## Engines and eval
+
+- **Ouro:** fixed depth `d∈{1..4}` and exit-gate τ via `alc.models.load_policy` / `OuroEngine`
+- **Qwen:** same interface; depth ignored
+- **NESTful:** official (single-shot) and interactive (multi-turn); do not mix metric families
+- **Sokoban:** RAGEN env rollouts; success from `info["success"]`
+- **Logging:** per-turn JSONL (`docs/FLOPS.md` for compute fields)
+
+Example:
+
+```bash
+export ALC_PATHS=configs/common/paths_3090.yaml
+export HF_HUB_OFFLINE=1 PYTHONPATH=.
+python experiments/rq1_depth_sweep/scripts/run_eval_a.py --policy ouro_sft --depth 4 --env all
+```
+
+See each study’s `experiments/<study>/README.md` for full commands and reports.
