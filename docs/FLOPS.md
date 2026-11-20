@@ -1,24 +1,37 @@
-# FLOPs methodology (fixed in Stage 0)
+# FLOPs methodology
 
-See `01_common_setup.md` §8 and `alc/ouro/flops.py`.
+## Labels
+
+Each JSONL `compute` object includes:
 
 | Field | Meaning |
 | --- | --- |
-| `flops_kind` | `estimate` (always; no hardware FLOP counters on this path) |
-| `flops_estimate` | `2·P_block·d·(prefill_tokens + generated_tokens) + 2·P_head·generated_tokens` |
-| `p_block`, `p_head` | parameter counts read from the loaded weights |
-| `depth` / `executed_depth` | realized depth (defines the action; C_compute) / loops actually run |
-| `c_compute_turn` | `d / d_max` for Ouro (token-weighted over an episode = C_compute); `null` for Qwen |
-| `latency_s` | CUDA-synchronized wall clock; compare only within one GPU type |
+| `flops_kind` | `estimate` (always) or `measured` (only if a profiler counter is available) |
+| `flops_estimate` | Analytical estimate (see below) |
+| `flops_measured` | Optional CUDA profiler FLOP counter; usually `null` on consumer GPUs |
+| `latency_s` | Wall-clock generate latency (CUDA synchronized) |
+| `flops_methodology` | Short string documenting the formula |
 
-Counts from the local checkpoints:
+## Analytical estimate
 
-| Model | P_block | P_head | d |
-| --- | ---: | ---: | --- |
-| Ouro-1.4B | 1,233,324,032 (24 layers + final norm, shared across loops) | 100,663,296 | 1..4 |
-| Qwen3-1.7B-Base | 1,409,410,048 (28 layers + final norm) | 311,164,928 (tied) | 1 |
+For Ouro-1.4B, unique parameters are weight-tied across recurrent depth. Reported
+parameter count \(N \approx 1.4\times 10^9\) corresponds to one shared stack. At
+fixed depth \(d\) (with \(d_{\max}=4\)):
 
-The Task A formula `2·N·(d/d_max)·T` made depth 4 cost a single pass (4× too low). Prefill
-counts because the history is re-encoded every turn, which dominates multi-turn cost.
-In Ouro's HF exit-gate mode all loops still run; FLOPs use the executed loops and the
-realized (selected) loop is logged separately.
+\[
+\mathrm{FLOPs} \approx 2 \cdot N \cdot \frac{d}{d_{\max}} \cdot T
+\]
+
+where \(T\) is tokens processed in the generate call
+(`prompt_tokens + generated_tokens`). This follows the common dense-transformer
+\(2ND\) heuristic scaled by relative recurrent depth.
+
+This is an **estimate**, not a hardware counter. Depth verification primarily
+uses synchronized wall-clock latency monotonicity across \(d\in\{1,2,3,4\}\).
+
+## Measured FLOPs
+
+When `torch.profiler` reports CUDA FLOP counters on the active kernels, they
+are stored in `flops_measured` and `flops_kind` becomes `measured`. Otherwise
+Task A logs `flops_kind=estimate` and keeps latency as the empirical compute
+proxy.

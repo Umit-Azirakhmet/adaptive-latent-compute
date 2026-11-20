@@ -1,6 +1,6 @@
-# True Constrained Decoding (NESTful)
+#Constrained Decoding (NESTful)
 
-**Goal:** Token-level grammar/schema masking for NESTful outputs (syntax only — not gold tool sequences).  
+**Goal:** Token-level grammar/schema masking for NESTful outputs (syntax only, not gold tool sequences).  
 **Model:** ByteDance/Ouro-1.4B · `transformers==4.57.1` · GPU 2  
 **Artifact:** `outputs/smoke/constrained_compare.json` · script: `scripts/compare_constrained.py`
 
@@ -23,8 +23,6 @@
 3. **Official path + CD** — skip assistant `[` prefill so the schema owns the opening bracket (unconstrained path keeps prefill).
 
 ---
-
-## What is constrained (syntax only)
 
 ### NESTful official
 JSON Schema: non-empty **array** of objects with `name` (string), `arguments` (object), `label` (string).  
@@ -55,7 +53,7 @@ GenerationConfig(
 Call sites:
 - `run_official_inference(..., constrained_decoding=True|False)`
 - `run_interactive_episode(..., constrained_decoding=True|False)`
-- YAML: `constrained_decoding: false` in `configs/smoke_nestful.yaml` (default **off** for A/B)
+- YAML: `constrained_decoding: false` in `configs/eval_nestful.yaml` (default **off** for A/B)
 
 Implementation: `alc/constrained/`, wired in `alc/ouro/inference.py` (does **not** change `total_ut_steps` / recurrent depth).
 

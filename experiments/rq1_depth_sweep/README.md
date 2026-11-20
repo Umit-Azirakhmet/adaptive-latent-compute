@@ -1,4 +1,4 @@
-# RQ1 fixed-depth sweep — what was done and how
+# RQ1 fixed-depth sweep
 
 **Branch:** `rq1-fixed-depth`  
 **Spec:** `designs_to_do/RQ1_depth_sweep.md`  
