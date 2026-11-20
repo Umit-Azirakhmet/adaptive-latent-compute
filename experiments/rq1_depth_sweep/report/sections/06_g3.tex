@@ -1,3 +1,9 @@
 \section{Gate G3 decision}
-Does depth matter enough to justify RQ3? See the notebook verdict cell and numbers in §Results / §Analysis.
-Fill after the full test sweep: if $d=1\to4$ (or $d=2\to4$) gains concentrate on planning/dependency/recovery and overall success rises with depth, G3 = \textbf{pass} (proceed to RQ3). If gains are flat across turn types, H1 is refuted and RQ3's premise is weak.
+\textbf{G3 = pass.} Mean Eval~A success rises with fixed depth
+($d{=}1\!\to\!4$: $\approx 1.5\%\!\to\!41\%$), so extra depth matters enough to justify RQ3.
+
+\textbf{H1} (gains concentrated on planning/dependency/recovery) is \textbf{weak/refuted} on this sweep: mean $d{=}1\!\to\!4$ turn-type gain is not clearly larger on hard turns than on routine
+(hard $\approx 0.40$, routine $\approx 0.49$). RQ3 should still proceed on the G3 success curve, but should not assume depth only helps ``hard'' turns.
+
+Numbers: notebook verdict cell in \texttt{analysis/rq1\_results.ipynb}; figures
+\texttt{rq1\_success\_vs\_depth}, \texttt{rq1\_gain\_by\_turn\_type}.

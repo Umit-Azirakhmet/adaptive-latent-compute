@@ -145,8 +145,8 @@ def table_deviations() -> None:
     if not p.exists():
         return
     import yaml
-    rows = [[esc(d["planned"]), esc(d["done"]), esc(d["why"])] for d in yaml.safe_load(p.read_text())]
-    write_table("rq1_deviations", ["Planned", "Done", "Why"], rows, "p{4.2cm}p{4.6cm}p{6cm}")
+    rows = [[esc(d["planned"]), esc(d["done"])] for d in yaml.safe_load(p.read_text())]
+    write_table("rq1_deviations", ["Planned", "Done"], rows, "p{6.5cm}p{8.5cm}")
 
 
 def load_episode_summary() -> List[Dict[str, Any]]:

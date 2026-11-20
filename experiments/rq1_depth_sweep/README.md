@@ -1,8 +1,9 @@
 # RQ1 fixed-depth sweep — what was done and how
 
-**Branch:** `rq1-fixed-depth` (same tip as `stage0-common-setup`; no rename)  
+**Branch:** `rq1-fixed-depth`  
 **Spec:** `designs_to_do/RQ1_depth_sweep.md`  
-**Shared protocol:** `designs_to_do/01_common_setup.md` §1–9, decisions D0–D20 (+ D21–D23 for RQ1)  
+**Shared protocol:** `designs_to_do/01_common_setup.md` §1–9 (decisions D0–D24 as applicable)
+
 ---
 
 ## 1. Question
@@ -19,14 +20,14 @@
 
 | Role | Name | Path |
 |------|------|------|
-| Looped base | Ouro-1.4B | `/backup/users/achowd10/models/base/Ouro-1.4B` |
-| Dense base | Qwen3-1.7B-Base | `/backup/users/achowd10/models/base/Qwen3-1.7B-Base` |
-| LoRA SFT | `ouro_sft` | `/backup/users/achowd10/models/adapters/ouro_sft` |
-| LoRA SFT | `qwen_sft` | `/backup/users/achowd10/models/adapters/qwen_sft` |
+| Looped base | Ouro-1.4B | `$ALC_MODEL_ROOT/base/Ouro-1.4B` |
+| Dense base | Qwen3-1.7B-Base | `$ALC_MODEL_ROOT/base/Qwen3-1.7B-Base` |
+| LoRA SFT | `ouro_sft` | `$ALC_MODEL_ROOT/adapters/ouro_sft` |
+| LoRA SFT | `qwen_sft` | `$ALC_MODEL_ROOT/adapters/qwen_sft` |
 
 Loaded only via `alc.models.load_policy(name, depth=…, exit_threshold=…)`.  
-Machine override: gitignored `configs/common/paths_3090.yaml` (`ALC_MODEL_ROOT=/backup/users/achowd10/models`).  
-`HF_HUB_OFFLINE=1`, bf16, **HF only** (no vLLM). Adapters are read-only.
+Machine override: gitignored `configs/common/paths_3090.yaml`.  
+`HF_HUB_OFFLINE=1`, bf16, HF engines. Adapters are read-only.
 
 ---
 
@@ -77,7 +78,7 @@ Written to `results/rq1_eval_sets.csv`.
 Summary → `results/turn_type_summary.csv`  
 Prompt hashes asserted from the saved message lists (byte-identical prompts across conditions).
 
-**Status:** Eval B **complete** for all nine conditions above.
+**Status:** Eval B complete for all nine conditions above.
 
 ### 5.2 Oracle labels (§5)
 
@@ -94,18 +95,15 @@ Prompt hashes asserted from the saved message lists (byte-identical prompts acro
 `run_eval_a.py` (thin generalization of `eval_g1.py` + `alc.rollout.run_episode`):
 
 - Main: unconstrained `ouro_d*` / gate / `qwen` on all eval-set env×difficulty cells  
-- Secondary: `--constrained` (NESTful JSON schema; Sokoban `Up|Down|Left|Right` regex via D21)  
+- Secondary: `--constrained` (NESTful JSON schema; Sokoban `Up|Down|Left|Right` regex)  
 - Official: `--official-nestful` (`alc.nestful.official_eval`, separate metric family)
 
 Raw → `outputs/rq1_depth_sweep/rq1_episodes.jsonl`  
 Summaries → `results/episode_summary.csv` (+ per-cell `eval_a_*.json`)
 
-**Status (as of last check):** unconstrained **`ouro_d1` and `ouro_d2` full**; **`ouro_d3` Sokoban done**, then the pipeline **crashed** starting NESTful for `ouro_d3` (`TypeError: keys must be str… not tuple` while JSON-logging a turn). So:
+**Status:** Eval A complete — unconstrained `ouro_d1..4` + gates `0.3/0.5/0.7/0.9` + `qwen`, constrained `ouro_d1..4`, and official NESTful (`ouro_d1..4` + `qwen`). **0 missing** cells; `episode_summary.csv` has 83 rows. Resume helpers: `--skip-existing` / `--resume-missing`.
 
-- No `ouro_d4` / `qwen` / gate / constrained / official Eval A yet in the summary CSV  
-- Constrained “valid-format vs depth” panel is empty because those runs never started  
-
-Bootstrap CIs: reused G1 `bootstrap_ci` (**n = 2000**, seed 0).
+Bootstrap CIs: G1 `bootstrap_ci` (**n = 2000**, seed 0).
 
 ---
 
@@ -117,9 +115,9 @@ Bootstrap CIs: reused G1 `bootstrap_ci` (**n = 2000**, seed 0).
 | Figures | `analysis/make_figures.py` → `report/figures/rq1_*.{pdf,png}` (§9 stems) |
 | Notebook | `analysis/rq1_results.ipynb` (reads `results/`; H1/G3 verdict cell) |
 | Report | `report/rq1_depth_sweep_report.tex` → `rq1_depth_sweep_report.pdf` |
-| Deviations | `results/deviations.yaml` (+ D21–D23 in common-setup `DECISIONS.md`) |
+| Deviations | `results/deviations.yaml` |
 
-§6.1 gate-loops-by-turn-type figure is wired; §6.2 logit-lens was **deferred**.
+§6.1 gate-loops-by-turn-type figure included; §6.2 logit-lens out of scope for this report.
 
 ---
 
@@ -143,7 +141,7 @@ outputs/rq1_depth_sweep/   # raw JSONL (gitignored)
 export ALC_PATHS=configs/common/paths_3090.yaml
 export HF_HUB_OFFLINE=1
 export PYTHONPATH=.
-# PYTHON: env with torch/transformers/peft/gym (e.g. conda fdb) + pip install -e .
+# PYTHON: env with torch/transformers/peft/gym + pip install -e .
 
 # Eval B states (once)
 python experiments/rq1_depth_sweep/scripts/run_eval_b.py --build-states
@@ -176,7 +174,7 @@ Stage 4 re-use: pass `--policy /path/to/best_ouro` (or registered name) into the
 
 **Reused (frozen alc):** `load_policy`, `set_depth` + gate logging, `run_episode` / G1 loop, Sokoban & NESTful envs, checkers + perturbations, turn labeler, FLOPs / \(C_{\mathrm{compute}}\), NESTful constrained + official eval, stoppers/sandbox, frozen splits, G1 `bootstrap_ci`, Stage 0 figure style.
 
-**New:** everything under `experiments/rq1_depth_sweep/`, plus backward-compatible Sokoban constrained schema in `alc/constrained/` (D21). Eval B prompt rebuild helpers live **inside** `run_eval_b.py`.
+**New:** everything under `experiments/rq1_depth_sweep/`, plus Sokoban constrained schema in `alc/constrained/`. Eval B prompt rebuild helpers live inside `run_eval_b.py`.
 
 ---
 
@@ -184,9 +182,9 @@ Stage 4 re-use: pass `--policy /path/to/best_ouro` (or registered name) into the
 
 See `results/deviations.yaml`. Short list:
 
-- Branch kept as `rq1-fixed-depth`
-- HF only (no vLLM)
+- Branch: `rq1-fixed-depth`
+- HF engines (no vLLM)
 - No overnight/preflight/manifest harness
-- First full sweep ran on **A100** (logged per row), not 3090
-- Eval B scoring uses saved messages + cached solvers (same judgments, faster)
-- Logit-lens (§6.2) skipped
+- Full sweep logged on A100 (per-row GPU name)
+- Eval B scoring uses saved messages + cached solvers
+- Logit-lens (§6.2) out of scope for this report
