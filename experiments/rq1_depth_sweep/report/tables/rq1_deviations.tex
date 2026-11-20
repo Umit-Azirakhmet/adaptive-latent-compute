@@ -12,5 +12,6 @@ report/DECISIONS.md at repo root & Appended D21+ to experiments/common\_setup/re
 GPU RTX 3090 \#2 & Scripts parameterized by ALC\_DEVICE / paths\_3090.yaml; this host exposed NVIDIA A100 80GB for the first full sweep & Single-GPU one-model-at-a-time; latency only compared within the logged GPU name \\
 Eval B scores by replaying env every turn & Saved messages + checker snapshots used at score time; solvers cached per (seed, difficulty) & Same prompts/judgments; large speedup without changing the protocol \\
 Logit-lens per loop on a 200-state sample (§6.2) & Deferred (time) & Marked optional 'if time' in the plan; H1/G3 do not require it \\
+Eval A uninterrupted across all conditions & Crashed on ouro\_d3 NESTful (tuple keys in tool\_feedback); fixed via JSONL sanitize (D24) and resumed with --skip-existing & Some NESTful executable tools return dicts with tuple keys; json.dumps default= only covers values \\
 \bottomrule
 \end{tabular}
