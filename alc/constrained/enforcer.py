@@ -61,13 +61,23 @@ def build_prefix_allowed_tokens_fn(
     tokenizer: Any,
     json_schema: Dict[str, Any],
 ) -> Callable[[int, Any], List[int]]:
-    """Return a fresh ``prefix_allowed_tokens_fn`` for one ``model.generate`` call."""
+    """Return a fresh ``prefix_allowed_tokens_fn`` for one ``model.generate`` call.
+
+    ``json_schema`` may be a normal JSON Schema, or a Sokoban plain-action marker
+    from :func:`alc.constrained.schemas.sokoban_action_schema` (``_alc_kind``).
+    """
     JsonSchemaParser, build_tok_data, build_fn = _require_lmfe()
     tok_key = _tokenizer_key(tokenizer)
     if tok_key not in _TOKENIZER_DATA_CACHE:
         _TOKENIZER_DATA_CACHE[tok_key] = build_tok_data(tokenizer)
     # Fresh parser + enforcer every call (both hold mutable prefix state).
-    parser = JsonSchemaParser(json_schema)
+    if json_schema.get("_alc_kind") == "sokoban_action":
+        from lmformatenforcer import RegexParser
+
+        pattern = json_schema.get("pattern") or r"(Up|Down|Left|Right)"
+        parser = RegexParser(pattern)
+    else:
+        parser = JsonSchemaParser(json_schema)
     return build_fn(_TOKENIZER_DATA_CACHE[tok_key], parser)
 
 

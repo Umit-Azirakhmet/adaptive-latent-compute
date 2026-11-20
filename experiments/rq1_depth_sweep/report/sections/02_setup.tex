@@ -1,0 +1,6 @@
+\section{Setup}
+\paragraph{Conditions.} \texttt{ouro\_sft} at $d=1..4$ (gate off); gate $\tau\in\{0.3,0.5,0.7,0.9\}$ via \texttt{set\_depth(4, exit\_threshold=}$\tau$\texttt{)}; \texttt{qwen\_sft}. Optional bases behind a flag (not in the main tables). Decoding is greedy; same prompts/stoppers/max tokens as G1 (Sokoban 16 + \texttt{<answer>} prefill; NESTful 128 + first complete JSON / \texttt{<|im\_end|>}). Constrained decoding off for main results; on as a secondary view (\texttt{\_constrained}). HF only (no vLLM). bf16; \texttt{HF\_HUB\_OFFLINE=1}.
+
+\paragraph{Accounting.} Gate: HF executes all loops; FLOPs use executed loops, $\Ccomp$ uses realized loops (Stage~0 D3).
+
+\paragraph{Code.} Scripts under \texttt{experiments/rq1\_depth\_sweep/scripts/}; reuse \texttt{load\_policy}, \texttt{run\_episode}, checkers, labeler, \texttt{eval\_g1.bootstrap\_ci}.

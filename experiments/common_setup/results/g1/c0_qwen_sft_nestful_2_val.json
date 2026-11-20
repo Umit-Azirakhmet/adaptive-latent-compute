@@ -1,0 +1,45 @@
+{
+  "run_id": "c0_qwen_sft_nestful_2_val",
+  "policy": "qwen_sft",
+  "family": "qwen",
+  "env": "nestful_2",
+  "split": "val",
+  "depth": null,
+  "gpu": "NVIDIA A100 80GB PCIe",
+  "metric_family": "nestful_interactive",
+  "adapter": "/backup/users/achowd10/models/adapters/qwen_sft",
+  "n_episodes": 61,
+  "success_rate": 0.7377049180327869,
+  "success_ci95": [
+    0.6229508196721312,
+    0.8360655737704918
+  ],
+  "valid_format_rate": 1.0,
+  "per_turn_accuracy": 0.6666666666666666,
+  "per_turn_accuracy_by_type": {
+    "dependency": {
+      "acc": 0.8431372549019608,
+      "n": 51
+    },
+    "planning": {
+      "acc": 0.7868852459016393,
+      "n": 61
+    },
+    "recovery": {
+      "acc": 0.0425531914893617,
+      "n": 47
+    },
+    "routine": {
+      "acc": 0.9761904761904762,
+      "n": 42
+    }
+  },
+  "mean_turns": 3.2950819672131146,
+  "mean_tokens_gen": 96.91803278688525,
+  "mean_tokens_prefill": 5994.934426229508,
+  "mean_flops": 17232151118730.492,
+  "mean_latency_s": 2.311280525213138,
+  "mean_C_compute": null,
+  "echo_trap_rate": 0.03278688524590164,
+  "wall_time_s": 142.16811776161194
+}

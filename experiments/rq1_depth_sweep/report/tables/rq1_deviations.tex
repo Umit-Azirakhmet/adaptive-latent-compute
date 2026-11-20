@@ -1,0 +1,17 @@
+\begin{tabular}{p{6.5cm}p{8.5cm}}
+\toprule
+Planned & Done \\
+\midrule
+Branch name rq1-depth-sweep & Branch rq1-fixed-depth \\
+vLLM optional speed-up for fixed depth with parity test & HF OuroEngine / QwenEngine only \\
+bootstrap\_ci with 10k resamples & Reuse eval\_g1.bootstrap\_ci (n=2000, seed=0) \\
+overnight\_rq1.sh, preflight, run\_manifest harness & Not used; resume via eval\_a\_*.json --skip-existing \\
+Sokoban constrained decoding secondary view & sokoban\_action\_schema (RegexParser Up|Down|Left|Right) in alc/constrained \\
+Eval B helper as shared library & Replay helpers in run\_eval\_b.py \\
+report/DECISIONS.md at repo root & D21+ recorded in experiments/common\_setup/report/DECISIONS.md \\
+GPU RTX 3090 \#2 & Parameterized by ALC\_DEVICE / paths\_3090.yaml; full sweep logged on A100 80GB \\
+Eval B scores by replaying env every turn & Saved messages + checker snapshots; solvers cached per (seed, difficulty) \\
+Logit-lens per loop on a 200-state sample (§6.2) & Out of scope for this report \\
+Eval A across all conditions & Complete (0 missing); JSON sanitize for NESTful tool\_feedback keys; resume supported \\
+\bottomrule
+\end{tabular}

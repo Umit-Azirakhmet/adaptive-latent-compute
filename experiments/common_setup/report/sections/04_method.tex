@@ -1,0 +1,24 @@
+\section{Method and training details}
+\textbf{SFT data.} One example per turn: the exact inference context (system prompt, full history re-encoded, current
+observation, prefill) and the expert action, with loss on the action tokens only (the target ends with \texttt{<|im\_end|>}).
+Sokoban: 1000 solver trajectories from train seeds (easy/medium/hard 500/350/150); the expert picks uniformly among
+optimal moves. NESTful: all 1301 train gold sequences replayed turn by turn with real executed outputs, then the final answer.
+About 15\% of trajectories contain one injected mistake (Sokoban: a valid, non-optimal move that keeps the puzzle
+solvable; NESTful: the gold call with one wrong argument, plus its error or wrong output) that stays in the history
+but is never a target; the following turn is a recovery example. Examples are stored as messages, so both models get
+identical data in an identical order (the 47 examples longer than 4096 tokens under either tokenizer are dropped from both).
+
+\textbf{Training.} LoRA~\citep{lora2022} on attention and MLP projections, identical for both models (Table~\ref{tab:hparams}).
+Ouro is trained at fixed $d=4$ with the gate off; its logits come from the final loop's hidden state (HF's \texttt{labels=}
+path is avoided because it averages loops under the gate distribution). LoRA sits on the shared block and is reused in
+every loop. Steps are counted in examples, so both models take the same 833 optimizer steps.
+
+\textbf{Compute accounting.} $\mathrm{FLOPs}\approx 2P_{\text{block}}\,d\,(n_{\text{prefill}}+n_{\text{gen}}) + 2P_{\text{head}}\,n_{\text{gen}}$
+with $P_{\text{block}}$ (layers + final norm) and $P_{\text{head}}$ read from the loaded weights:
+Ouro $1.233\times10^9$ / $1.007\times10^8$, Qwen $1.409\times10^9$ / $3.112\times10^8$. The Task~A formula
+$2N(d/d_{\max})T$ was $4\times$ too low. $\Ccomp=\sum_t d_t n_t/(4\sum_t n_t)$ for Ouro.
+
+\begin{table}[h]\centering\small
+\input{tables/c0_sft_hparams}
+\caption{SFT configuration actually used (\texttt{c0\_sft\_hparams}).}\label{tab:hparams}
+\end{table}

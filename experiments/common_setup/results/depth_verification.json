@@ -1,0 +1,77 @@
+{
+  "n_repeats": 10,
+  "generated_tokens": 16,
+  "rows": [
+    {
+      "model": "ouro_base",
+      "depth": 1,
+      "observed_ut_ids": [
+        0
+      ],
+      "layer_forward_calls": 384,
+      "layer_calls_exact": true,
+      "latency_mean_s": 0.30549814365804195,
+      "latency_std_s": 0.0026889553768435783,
+      "prompt_tokens": 341,
+      "generated_tokens": 16,
+      "flops_estimate": 883814584320.0
+    },
+    {
+      "model": "ouro_base",
+      "depth": 2,
+      "observed_ut_ids": [
+        0,
+        1
+      ],
+      "layer_forward_calls": 768,
+      "layer_calls_exact": true,
+      "latency_mean_s": 0.5820311911869794,
+      "latency_std_s": 0.00455762860223215,
+      "prompt_tokens": 341,
+      "generated_tokens": 16,
+      "flops_estimate": 1764407943168.0
+    },
+    {
+      "model": "ouro_base",
+      "depth": 3,
+      "observed_ut_ids": [
+        0,
+        1,
+        2
+      ],
+      "layer_forward_calls": 1152,
+      "layer_calls_exact": true,
+      "latency_mean_s": 0.8599786129780114,
+      "latency_std_s": 0.006403161495875022,
+      "prompt_tokens": 341,
+      "generated_tokens": 16,
+      "flops_estimate": 2645001302016.0
+    },
+    {
+      "model": "ouro_base",
+      "depth": 4,
+      "observed_ut_ids": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "layer_forward_calls": 1536,
+      "layer_calls_exact": true,
+      "latency_mean_s": 1.1428581226151437,
+      "latency_std_s": 0.007259102428190481,
+      "prompt_tokens": 341,
+      "generated_tokens": 16,
+      "flops_estimate": 3525594660864.0
+    }
+  ],
+  "gpu": "NVIDIA A100 80GB PCIe",
+  "qwen": {
+    "model": "qwen_base",
+    "latency_mean_s": 0.36662921411916616,
+    "latency_std_s": 0.004271873941281103,
+    "prompt_tokens": 309,
+    "generated_tokens": 16,
+    "flops_estimate": 926073808896.0
+  }
+}

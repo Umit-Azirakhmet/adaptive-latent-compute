@@ -83,6 +83,20 @@ def interactive_turn_schema(
     return {"oneOf": [tool_call, final_answer]}
 
 
+def sokoban_action_schema() -> Dict[str, Any]:
+    """Plain-text action after ``<answer>`` prefill: one of Up/Down/Left/Right.
+
+    Not a JSON schema — marked ``_alc_kind=sokoban_action`` so the enforcer uses a
+    regex FSM (lm-format-enforcer ``RegexParser``) instead of ``JsonSchemaParser``.
+    """
+    return {
+        "_alc_kind": "sokoban_action",
+        "type": "string",
+        "enum": ["Up", "Down", "Left", "Right"],
+        "pattern": r"(Up|Down|Left|Right)",
+    }
+
+
 def schema_fingerprint(schema: Dict[str, Any]) -> str:
     """Stable string key for caching prefix fns."""
     import json

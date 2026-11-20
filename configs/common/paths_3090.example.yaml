@@ -1,0 +1,18 @@
+# Example override for a teammate on the RTX 3090 machine.
+#
+#   cp configs/common/paths_3090.example.yaml configs/common/paths_3090.yaml   # (gitignored)
+#   export ALC_PATHS=configs/common/paths_3090.yaml
+#   export CUDA_VISIBLE_DEVICES=2      # pick a free 3090; `device` below indexes the *visible* GPUs
+#
+# Without /backup access, copy the two base models + the adapters you need to your own disk
+# (rsync -a <a100-host>:/backup/users/achowd10/models/{base,adapters} /data/$USER/alc_models/),
+# keeping the base/ and adapters/ layout so base/REVISIONS.txt and the ALC_CARD.json files come along.
+model_root: /data/CHANGE_ME/alc_models
+base_models:
+  ouro: base/Ouro-1.4B            # relative paths resolve against model_root
+  qwen: base/Qwen3-1.7B-Base
+adapters: adapters
+outputs: outputs
+device: cuda:0
+# With /backup mounted on that machine you only need to change the device, e.g.:
+#   export ALC_DEVICE=cuda:0  CUDA_VISIBLE_DEVICES=2      (no override file needed)

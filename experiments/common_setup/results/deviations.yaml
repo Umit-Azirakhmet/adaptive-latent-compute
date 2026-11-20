@@ -1,0 +1,12 @@
+# Generated into report/tables/c0_deviations.tex. Full reasoning: report/DECISIONS.md.
+- {planned: "Qwen SFT on RTX 3090 #1 (Vlad)", done: "Qwen SFT on the A100, same script/config", why: "only the A100 is on this host; recipe and data identical (D16)"}
+- {planned: "generate(context, depth, gen_cfg)", done: "generate(context, gen_config=None, *, depth=None)", why: "keeps every existing caller working (D1)"}
+- {planned: "FLOPs P_block = all non-embedding params (Qwen)", done: "P_block = layers + final norm, head counted once", why: "Qwen ties head and embeddings; avoids double counting (D3)"}
+- {planned: "Sokoban search_depth/max turns to be tuned", done: "spec values kept; over-long and re-seeded seeds filtered", why: "optimal lengths already fit; only 2-5% removed (D9)"}
+- {planned: "SFT with LoRA r16/a32, lr 1e-4, cosine", done: "as planned + 3% warmup, dropout 0.05, clip 1.0; 47 over-long NESTful examples dropped from both", why: "standard stabilisers; identical data for both models (D15, D16)"}
+- {planned: "NESTful interactive 128 new tokens", done: "128 + stop at first complete JSON object / <|im_end|>", why: "Task A turns ran to the cap after the object was done (D5)"}
+- {planned: "Official array stopper fix", done: "first closed top-level array, prefill-aware; text cut there", why: "the stopper never fired with the '[' prefill (D4)"}
+- {planned: "Tool timeouts via subprocess/pool", done: "subprocess worker pool; module re-executed per call", why: "thread-safe; some tools seed an RNG at import (D6, D14)"}
+- {planned: "Latency from G1 runs", done: "latency re-measured on an idle GPU (subset)", why: "base-model G1 runs shared the GPU with SFT training"}
+- {planned: "Tool feedback serialised with json.dumps", done: "json.dumps with a fallback (bytes, numpy, sets)", why: "bytes-returning tools crashed the base G1 NESTful runs; re-run after the fix (D17)"}
+- {planned: "Identical LoRA recipe for both models", done: "kept; Qwen does not learn <|im_end|> (CE 7.7 nats)", why: "untrained turn-end row in Qwen3-Base; stoppers make G1 unaffected; fix proposed for RL (D18)"}

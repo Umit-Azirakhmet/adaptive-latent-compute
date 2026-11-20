@@ -1,0 +1,12 @@
+scope,key,count,rate
+overall,any_nonmono,1831,0.17907090464547679
+depth_pair,d1_ok_d2_wrong,835,0.08166259168704157
+depth_pair,d1_ok_d3_wrong,549,0.0536919315403423
+depth_pair,d1_ok_d4_wrong,531,0.051931540342298285
+depth_pair,d2_ok_d3_wrong,505,0.04938875305623472
+depth_pair,d2_ok_d4_wrong,577,0.05643031784841076
+depth_pair,d3_ok_d4_wrong,529,0.0517359413202934
+turn_type,dependency,540,0.13986013986013987
+turn_type,planning,351,0.18591101694915255
+turn_type,recovery,273,0.22123176661264182
+turn_type,routine,667,0.20573719925971623

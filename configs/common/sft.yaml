@@ -1,0 +1,20 @@
+# Stage 1 SFT recipe (01_common_setup §7). Identical for ouro_sft and qwen_sft.
+data_dir: null              # null -> <outputs>/data/sft (manifest.json + order.json)
+lora_r: 16
+lora_alpha: 32
+lora_dropout: 0.05
+lora_targets: [q_proj, k_proj, v_proj, o_proj, gate_proj, up_proj, down_proj]
+epochs: 1
+lr: 1.0e-4
+lr_schedule: cosine
+warmup_ratio: 0.03
+batch_size: 16              # examples per optimizer step (same steps for both models)
+micro_batch_size: 4         # x4 = max sequences per micro-batch
+micro_batch_tokens: 16384   # padded-token budget per micro-batch (efficiency only)
+max_seq_len: 4096           # longer examples are dropped (count logged in the card)
+weight_decay: 0.0
+grad_clip: 1.0
+seed: 0
+gradient_checkpointing: true
+dtype: bfloat16
+depth: 4                    # Ouro only: fixed d=4, gate off

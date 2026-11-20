@@ -1,0 +1,4 @@
+policy: ouro_sft
+depths: [1,2,3,4]
+exit_threshold: 1.0
+split: test

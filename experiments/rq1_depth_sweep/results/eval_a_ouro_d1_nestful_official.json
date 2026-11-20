@@ -1,0 +1,31 @@
+{
+  "condition": "ouro_d1",
+  "env": "nestful_official",
+  "difficulty": "all",
+  "split": "test",
+  "n_episodes": 371,
+  "success_rate": "0.003",
+  "metric_family": "nestful_official",
+  "depth": 1,
+  "gpu": "NVIDIA A100 80GB PCIe",
+  "scores": {
+    "p_intent": "0.019",
+    "r_intent": "0.008",
+    "f1_intent": "0.009",
+    "p_slot": "0.032",
+    "r_slot": "0.021",
+    "f1_slot": "0.024",
+    "num_examples": 371,
+    "accuracy_combined": "0.013",
+    "percentage_times_full_score": "0.000",
+    "win_rate": "0.003",
+    "num_errors_parsing_pred_intent": 231,
+    "num_errors_parsing_gold_intent": 0,
+    "num_errors_parsing_pred_slot": 0,
+    "num_errors_parsing_gold_slot": 0,
+    "num_pred_examples_w_parsing_errors": 231
+  },
+  "wall_time_s": 2426.962515115738,
+  "constrained": false,
+  "exit_threshold": 1.0
+}

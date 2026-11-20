@@ -1,234 +1,251 @@
-"""Unified Ouro-1.4B inference with configurable fixed recurrent depth.
+"""Ouro-1.4B policy engine: fixed recurrent depth, exit-gate mode, per-loop log-probs.
 
-Uses the official Hugging Face implementation (`trust_remote_code=True`) and
-`config.total_ut_steps` / `early_exit_threshold` as documented on
-https://huggingface.co/ByteDance/Ouro-1.4B.
+Uses the official HF implementation (``trust_remote_code=True``) loaded from the local
+path in ``configs/common/paths.yaml`` (``base_models.ouro``), never from the hub.
 
-For fixed depth ``d``, we set:
-  - ``total_ut_steps = d``
-  - ``early_exit_threshold = 1.0``  (disable adaptive early exit)
+Depth control (01_common_setup §2):
 
-Requires ``transformers==4.57.1`` (working pin after merged KV-cache fix;
-model-card ``4.54.1`` guidance is stale — see HF discussion #14).
+* fixed depth ``d``: ``total_ut_steps = d`` and ``early_exit_threshold = 1.0``
+  (mirrored onto ``model.model.total_ut_steps`` and the ``OuroForCausalLM``
+  attribute that the forward actually reads);
+* exit gate: ``set_depth(4, exit_threshold=t)`` with ``t < 1``. In the HF code all
+  ``total_ut_steps`` loops still run; the gate only selects which loop's output
+  produces each token. We log that *realized* loop per token
+  (``InferenceResult.realized_loops``) while FLOPs use the executed loops.
+
+The KV cache (``UniversalTransformerCache``) is created per ``generate`` call with
+``num_layers × total_ut_steps`` slots, and the full history is re-encoded every turn,
+so changing depth between turns is safe (unit-tested).
+
+Requires ``transformers==4.57.1`` (4.54.1 hits the ``UniversalTransformerCache.key_cache`` bug).
 """
 
 from __future__ import annotations
 
-import time
-from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional, Sequence, Union
+import contextlib
+from pathlib import Path
+from typing import Any, Dict, Iterator, List, Optional, Sequence, Tuple, Union
 
 import torch
-from transformers import AutoConfig, AutoModelForCausalLM, AutoTokenizer
+from transformers import AutoConfig
 
-from alc.ouro.flops import build_compute_info
+from alc.engine_base import HFPolicyEngine
+from alc.interfaces.policy import ContextLike, GenerationConfig, InferenceResult  # noqa: F401 (re-export)
+from alc.ouro.flops import ComputeInfo
+from alc.paths import get_paths, set_hf_offline
 
-
-DEFAULT_MODEL_ID = "ByteDance/Ouro-1.4B"
-
-
-@dataclass
-class GenerationConfig:
-    max_new_tokens: int = 256
-    temperature: float = 0.0
-    top_p: float = 1.0
-    top_k: int = 0
-    do_sample: bool = False
-    repetition_penalty: float = 1.0
-    stop_strings: Optional[List[str]] = None
-    # When True, stop once a top-level JSON array in the generated suffix closes.
-    # Safer than stop_strings=[']'] which can fire inside nested lists.
-    stop_on_complete_json_array: bool = False
-    # True constrained decoding via lm-format-enforcer (token masking).
-    # When enabled, ``json_schema`` must be set. Does not change recurrent depth.
-    constrained_decoding: bool = False
-    json_schema: Optional[Dict[str, Any]] = None
+HUB_MODEL_ID = "ByteDance/Ouro-1.4B"
 
 
-@dataclass
-class InferenceResult:
-    text: str
-    prompt_tokens: int
-    generated_tokens: int
-    depth: int
-    latency_s: float
-    compute: Dict[str, Any]
-    raw_ids: Optional[List[int]] = None
-    meta: Dict[str, Any] = field(default_factory=dict)
+def _default_model_path() -> str:
+    return str(get_paths().base_models["ouro"])
 
 
-class OuroEngine:
-    """Per-process Ouro causal LM wrapper with fixed recurrent depth."""
+# Backward-compatible name: resolves to the local path from paths.yaml at call time.
+DEFAULT_MODEL_ID = None
+
+
+class OuroEngine(HFPolicyEngine):
+    """Ouro causal LM wrapper implementing :class:`alc.interfaces.policy.PolicyEngine`."""
+
+    family = "ouro"
+    supports_depth = True
+    d_max = 4
 
     def __init__(
         self,
-        model_id: str = DEFAULT_MODEL_ID,
+        model_id: Optional[Union[str, Path]] = None,
         depth: int = 4,
         device: Optional[str] = None,
         dtype: Optional[torch.dtype] = None,
         trust_remote_code: bool = True,
+        *,
+        name: Optional[str] = None,
+        exit_threshold: float = 1.0,
     ):
         if depth not in (1, 2, 3, 4):
             raise ValueError(f"Fixed depth must be in {{1,2,3,4}}, got {depth}")
-        self.model_id = model_id
-        self.depth = depth
-        self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
-        self.dtype = dtype or (torch.bfloat16 if self.device.startswith("cuda") else torch.float32)
-
-        config = AutoConfig.from_pretrained(model_id, trust_remote_code=trust_remote_code)
+        set_hf_offline()
+        if model_id is None or str(model_id) == HUB_MODEL_ID:
+            model_id = _default_model_path()
+        config = AutoConfig.from_pretrained(str(model_id), trust_remote_code=trust_remote_code)
         config.total_ut_steps = depth
         config.early_exit_threshold = 1.0
-
-        self.tokenizer = AutoTokenizer.from_pretrained(model_id, trust_remote_code=trust_remote_code)
-        if self.tokenizer.pad_token is None:
-            self.tokenizer.pad_token = self.tokenizer.eos_token
-
-        self.model = AutoModelForCausalLM.from_pretrained(
-            model_id,
-            config=config,
-            trust_remote_code=trust_remote_code,
-            dtype=self.dtype,
-            device_map=None,
+        self._depth = depth
+        self.exit_threshold = 1.0
+        self._realized: List[int] = []
+        self._recording = False
+        super().__init__(
+            model_id, device=device, dtype=dtype, trust_remote_code=trust_remote_code,
+            name=name or "ouro_base", config=config,
         )
-        self.model.to(self.device)
-        self.model.eval()
+        self._hook = None
+        self._install_exit_hook()
+        self.set_depth(depth, exit_threshold=exit_threshold)
 
-        # Mirror depth onto runtime modules that read it during forward.
-        if hasattr(self.model, "model") and hasattr(self.model.model, "total_ut_steps"):
-            self.model.model.total_ut_steps = depth
-        if hasattr(self.model, "config"):
-            self.model.config.total_ut_steps = depth
-            self.model.config.early_exit_threshold = 1.0
+    # ------------------------------------------------------------ model access
+    def _causal(self) -> Any:
+        m = self.model
+        while hasattr(m, "get_base_model") and m is not m.get_base_model():
+            m = m.get_base_model()
+        return m
 
-    def set_depth(self, depth: int) -> None:
-        """Change fixed recurrent depth without reloading weights."""
+    def _core(self) -> Any:
+        return self._causal().model
+
+    def _install_exit_hook(self) -> None:
+        if self._hook is not None:
+            self._hook.remove()
+        self._hook = self._core().register_forward_hook(self._exit_hook)
+
+    def _exit_hook(self, module: Any, args: Any, out: Any) -> None:
+        if not self._recording or not isinstance(out, tuple) or len(out) < 3:
+            return
+        gates = out[2]
+        if not gates:
+            return
+        with torch.no_grad():
+            g = torch.stack([x[:, -1, 0].float() for x in gates], -1)  # [B, loops] last position
+            lam = torch.sigmoid(g)
+            rem = torch.ones_like(lam[:, 0])
+            pdf = []
+            for i in range(lam.shape[-1]):
+                if i < lam.shape[-1] - 1:
+                    pdf.append(lam[:, i] * rem)
+                    rem = rem * (1 - lam[:, i])
+                else:
+                    pdf.append(rem)
+            cum = torch.cumsum(torch.stack(pdf, -1), -1)
+            hit = cum >= float(self._causal().early_exit_threshold)
+            step = torch.argmax(hit.float(), -1)
+            step[~hit.any(-1)] = lam.shape[-1] - 1
+        self._realized.append(int(step[0].item()) + 1)
+
+    # ------------------------------------------------------------------ depth
+    @property
+    def depth(self) -> int:
+        return self._depth
+
+    @depth.setter
+    def depth(self, value: int) -> None:
+        self.set_depth(value, exit_threshold=self.exit_threshold)
+
+    @property
+    def gate_mode(self) -> bool:
+        return self.exit_threshold < 1.0
+
+    def _apply(self, depth: int, threshold: float) -> None:
+        causal = self._causal()
+        causal.config.total_ut_steps = depth
+        causal.config.early_exit_threshold = threshold
+        causal.early_exit_threshold = threshold  # the attribute OuroForCausalLM.forward reads
+        core = causal.model
+        if hasattr(core, "total_ut_steps"):
+            core.total_ut_steps = depth
+        core.config.total_ut_steps = depth
+
+    def set_depth(self, depth: int, exit_threshold: float = 1.0) -> None:
+        """Change recurrent depth without reloading weights.
+
+        ``exit_threshold < 1`` enables the exit gate with ``depth`` as the max loops
+        (01_common_setup §2 uses depth 4 with thresholds 0.3/0.5/0.7/0.9).
+        """
         if depth not in (1, 2, 3, 4):
-            raise ValueError(f"Fixed depth must be in {{1,2,3,4}}, got {depth}")
-        self.depth = depth
-        self.model.config.total_ut_steps = depth
-        self.model.config.early_exit_threshold = 1.0
-        if hasattr(self.model, "model") and hasattr(self.model.model, "total_ut_steps"):
-            self.model.model.total_ut_steps = depth
+            raise ValueError(f"depth must be in {{1,2,3,4}} (trained at 4; never > 4), got {depth}")
+        if not (0.0 < exit_threshold <= 1.0):
+            raise ValueError(f"exit_threshold must be in (0, 1], got {exit_threshold}")
+        self._depth = depth
+        self.exit_threshold = float(exit_threshold)
+        self._apply(depth, self.exit_threshold)
 
-    def _build_generate_kwargs(self, gen: GenerationConfig) -> Dict[str, Any]:
-        kwargs: Dict[str, Any] = {
-            "max_new_tokens": gen.max_new_tokens,
-            "do_sample": gen.do_sample,
-            "repetition_penalty": gen.repetition_penalty,
-            "pad_token_id": self.tokenizer.pad_token_id,
-            "eos_token_id": self.tokenizer.eos_token_id,
+    @contextlib.contextmanager
+    def _depth_scope(self, depth: Optional[int]) -> Iterator[int]:
+        if depth is None or depth == self._depth:
+            yield self._depth
+            return
+        old = self._depth
+        self.set_depth(depth, exit_threshold=self.exit_threshold)
+        try:
+            yield depth
+        finally:
+            self.set_depth(old, exit_threshold=self.exit_threshold)
+
+    def _on_generate_start(self) -> None:
+        self._realized = []
+        self._recording = True
+
+    def _on_generate_end(self, n_generated: int) -> Tuple[Optional[List[int]], Dict[str, Any]]:
+        self._recording = False
+        realized = self._realized[:n_generated]
+        mean = (sum(realized) / len(realized)) if realized else None
+        self._last_realized_mean = mean
+        extra: Dict[str, Any] = {
+            "executed_depth": self._depth,
+            "exit_threshold": self.exit_threshold,
+            "realized_depth_mean": mean,
         }
-        if gen.do_sample:
-            kwargs["temperature"] = max(gen.temperature, 1e-5)
-            kwargs["top_p"] = gen.top_p
-            if gen.top_k and gen.top_k > 0:
-                kwargs["top_k"] = gen.top_k
-        else:
-            # Deterministic greedy decoding.
-            kwargs["do_sample"] = False
-            kwargs["temperature"] = None
-            kwargs["top_p"] = None
-        # Optional decoding stops. Prefer stop_on_complete_json_array for NESTful
-        # official lists; raw stop_strings=[']'] can fire inside nested arrays.
-        if gen.stop_strings:
-            kwargs["stop_strings"] = list(gen.stop_strings)
-            kwargs["tokenizer"] = self.tokenizer
-        return kwargs
+        return realized, extra
 
-    @torch.inference_mode()
-    def generate(
-        self,
-        prompt: Union[str, List[Dict[str, str]]],
-        gen_config: Optional[GenerationConfig] = None,
-        *,
-        apply_chat_template: Optional[bool] = None,
-    ) -> InferenceResult:
-        gen_config = gen_config or GenerationConfig()
-        if isinstance(prompt, list):
-            text_prompt = self.tokenizer.apply_chat_template(
-                prompt, tokenize=False, add_generation_prompt=True
-            )
-        elif apply_chat_template:
-            text_prompt = self.tokenizer.apply_chat_template(
-                [{"role": "user", "content": prompt}],
-                tokenize=False,
-                add_generation_prompt=True,
-            )
-        else:
-            text_prompt = prompt
-
-        inputs = self.tokenizer(text_prompt, return_tensors="pt")
-        inputs = {k: v.to(self.device) for k, v in inputs.items()}
-        prompt_tokens = int(inputs["input_ids"].shape[-1])
-
-        gen_kwargs = self._build_generate_kwargs(gen_config)
-        constrained_meta: Dict[str, Any] = {
-            "constrained_decoding": bool(gen_config.constrained_decoding),
-        }
-        if gen_config.constrained_decoding:
-            if not gen_config.json_schema:
-                raise ValueError(
-                    "GenerationConfig.constrained_decoding=True requires json_schema"
-                )
-            from alc.constrained.enforcer import (
-                build_prefix_allowed_tokens_fn,
-                library_info,
-            )
-
-            gen_kwargs["prefix_allowed_tokens_fn"] = build_prefix_allowed_tokens_fn(
-                self.tokenizer, gen_config.json_schema
-            )
-            constrained_meta.update(library_info())
-            constrained_meta["schema_keys"] = sorted(gen_config.json_schema.keys())
-        if gen_config.stop_on_complete_json_array:
-            from transformers import StoppingCriteriaList
-
-            from alc.nestful.stopping import make_json_array_stopping_criteria
-
-            gen_kwargs["stopping_criteria"] = StoppingCriteriaList(
-                make_json_array_stopping_criteria(self.tokenizer, prompt_tokens)
-            )
-
-        if self.device.startswith("cuda"):
-            torch.cuda.synchronize(self.device)
-        t0 = time.perf_counter()
-        out = self.model.generate(**inputs, **gen_kwargs)
-        if self.device.startswith("cuda"):
-            torch.cuda.synchronize(self.device)
-        latency = time.perf_counter() - t0
-
-        gen_ids = out[0][prompt_tokens:]
-        generated_tokens = int(gen_ids.numel())
-        text = self.tokenizer.decode(gen_ids, skip_special_tokens=True)
-        compute = build_compute_info(
-            depth=self.depth,
-            prompt_tokens=prompt_tokens,
-            generated_tokens=generated_tokens,
-            latency_s=latency,
-            notes=(
-                f"model={self.model_id}; total_ut_steps={self.model.config.total_ut_steps}; "
-                f"early_exit_threshold={getattr(self.model.config, 'early_exit_threshold', None)}; "
-                f"constrained_decoding={bool(gen_config.constrained_decoding)}"
-            ),
-        )
-        return InferenceResult(
-            text=text,
-            prompt_tokens=prompt_tokens,
-            generated_tokens=generated_tokens,
-            depth=self.depth,
-            latency_s=latency,
-            compute=compute.to_dict(),
-            raw_ids=gen_ids.tolist(),
-            meta={"prompt": text_prompt, **constrained_meta},
+    def compute_info(self, depth: int, prompt_tokens: int, generated_tokens: int, latency_s: float,
+                     *, executed_depth: Optional[int] = None, notes: str = "") -> ComputeInfo:
+        # In gate mode the realized (selected) depth defines C_compute; FLOPs use executed loops.
+        realized = getattr(self, "_last_realized_mean", None) if self.gate_mode else None
+        return super().compute_info(
+            realized if realized is not None else depth, prompt_tokens, generated_tokens, latency_s,
+            executed_depth=executed_depth, notes=notes,
         )
 
-    def generate_turn(
-        self,
-        messages: Sequence[Dict[str, str]],
-        gen_config: Optional[GenerationConfig] = None,
-    ) -> InferenceResult:
-        """Per-turn chat generation from a message list."""
-        return self.generate(list(messages), gen_config=gen_config)
+    def _compute_notes(self, gen: GenerationConfig) -> str:
+        return (
+            f"model={self.name}; total_ut_steps={self._causal().config.total_ut_steps}; "
+            f"early_exit_threshold={self.exit_threshold}; "
+            f"constrained_decoding={bool(gen.constrained_decoding)}"
+        )
+
+    # -------------------------------------------------------- hidden states
+    def _loop_hidden(self, input_ids: torch.Tensor, attention_mask: torch.Tensor) -> List[torch.Tensor]:
+        """All loops' post-norm hidden states (what the LM head reads), ``[B, T, H]`` each."""
+        out = self._core()(input_ids=input_ids, attention_mask=attention_mask, use_cache=False)
+        return list(out[1])
+
+    def _final_hidden(self, input_ids: torch.Tensor, attention_mask: torch.Tensor, depth: int,
+                      per_loop: bool) -> List[torch.Tensor]:
+        if self.gate_mode:
+            raise NotImplementedError("logprobs in exit-gate mode are undefined; use fixed depth (gate off)")
+        hs = self._loop_hidden(input_ids, attention_mask)
+        assert len(hs) == depth, (len(hs), depth)
+        return hs if per_loop else hs[-1:]
+
+    def first_loop_state(self, context: ContextLike) -> torch.Tensor:
+        """Mean-pooled loop-1 hidden state over the current observation's tokens.
+
+        Loop 1 does not depend on later loops (they run after it), so this runs a single
+        loop (depth 1). Returns a ``[hidden]`` float32 tensor on the engine device.
+        """
+        text, ctx = self.render_prompt(context)
+        obs = ctx.observation()
+        enc = self.tokenizer(text, return_offsets_mapping=True)
+        ids = enc["input_ids"]
+        if obs:
+            start = text.rfind(obs)
+            if start < 0:
+                raise ValueError("observation text not found in the rendered prompt")
+            end = start + len(obs)
+            idx = [i for i, (a, b) in enumerate(enc["offset_mapping"]) if b > start and a < end and b > a]
+        else:
+            idx = list(range(len(ids)))
+        if not idx:
+            raise ValueError("observation span maps to no tokens")
+        t_ids = torch.tensor([ids], device=self.device)
+        mask = torch.ones_like(t_ids)
+        with torch.no_grad(), self._depth_scope(1):
+            old_thr = self.exit_threshold
+            self._apply(1, 1.0)
+            try:
+                h = self._loop_hidden(t_ids, mask)[0][0]
+            finally:
+                self._apply(1, old_thr)
+        return h.index_select(0, torch.tensor(idx, device=self.device)).float().mean(0)
 
     def count_recurrent_passes(
         self,
@@ -260,11 +277,15 @@ class OuroEngine:
             handles.append(layer.register_forward_pre_hook(_layer_hook, with_kwargs=True))
 
         try:
+            # Fixed token count: never stop early, so counts depend only on depth.
             gen = GenerationConfig(
-                max_new_tokens=max_new_tokens, do_sample=False, temperature=0.0
+                max_new_tokens=max_new_tokens, do_sample=False, temperature=0.0, stop_on_turn_end=False
             )
+            gen_kwargs_extra = {"min_new_tokens": max_new_tokens}
+            self._extra_generate_kwargs = gen_kwargs_extra
             result = self.generate(prompt, gen_config=gen)
         finally:
+            self._extra_generate_kwargs = {}
             for h in handles:
                 h.remove()
 
@@ -287,6 +308,8 @@ class OuroEngine:
             "latency_s": result.latency_s,
             "ut_ids_match_depth": unique_uts == expected_ut_ids,
             "layer_calls_scale_ok": layer_calls["n"] >= self.depth * num_layers,
+            # exact: (1 prefill + generated-1 decode) forwards x d loops x L layers
+            "layer_calls_exact": layer_calls["n"] == self.depth * num_layers * result.generated_tokens,
         }
 
     def verify_depth_changes_compute(
@@ -301,7 +324,8 @@ class OuroEngine:
         with ``total_ut_steps``. Secondary: synchronized wall-clock latency and
         analytical FLOP estimates increase with depth.
         """
-        gen = GenerationConfig(max_new_tokens=max_new_tokens, do_sample=False, temperature=0.0)
+        gen = GenerationConfig(max_new_tokens=max_new_tokens, do_sample=False, temperature=0.0,
+                               stop_on_turn_end=False)
         rows = []
         original = self.depth
         # Warmup

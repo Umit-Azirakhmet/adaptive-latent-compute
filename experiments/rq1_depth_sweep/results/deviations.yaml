@@ -1,0 +1,33 @@
+# RQ1 deviations from designs_to_do/RQ1_depth_sweep.md
+- planned: "Branch name rq1-depth-sweep"
+  done: "Branch rq1-fixed-depth"
+
+- planned: "vLLM optional speed-up for fixed depth with parity test"
+  done: "HF OuroEngine / QwenEngine only"
+
+- planned: "bootstrap_ci with 10k resamples"
+  done: "Reuse eval_g1.bootstrap_ci (n=2000, seed=0)"
+
+- planned: "overnight_rq1.sh, preflight, run_manifest harness"
+  done: "Not used; resume via eval_a_*.json --skip-existing"
+
+- planned: "Sokoban constrained decoding secondary view"
+  done: "sokoban_action_schema (RegexParser Up|Down|Left|Right) in alc/constrained"
+
+- planned: "Eval B helper as shared library"
+  done: "Replay helpers in run_eval_b.py"
+
+- planned: "report/DECISIONS.md at repo root"
+  done: "D21+ recorded in experiments/common_setup/report/DECISIONS.md"
+
+- planned: "GPU RTX 3090 #2"
+  done: "Parameterized by ALC_DEVICE / paths_3090.yaml; full sweep logged on A100 80GB"
+
+- planned: "Eval B scores by replaying env every turn"
+  done: "Saved messages + checker snapshots; solvers cached per (seed, difficulty)"
+
+- planned: "Logit-lens per loop on a 200-state sample (§6.2)"
+  done: "Out of scope for this report"
+
+- planned: "Eval A across all conditions"
+  done: "Complete (0 missing); JSON sanitize for NESTful tool_feedback keys; resume supported"

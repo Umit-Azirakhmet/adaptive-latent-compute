@@ -1,0 +1,71 @@
+{
+  "created": "2026-11-11T22:26:24",
+  "git_commit": "904dcefffe7bec6be2744814d5ca4005a919c6da",
+  "builder": "experiments/common_setup/scripts/build_sft_data.py",
+  "args": {
+    "out": null,
+    "n_sokoban": 1000,
+    "recovery_frac": 0.15,
+    "seed": 0
+  },
+  "files": {
+    "sokoban": {
+      "path": "/home/achowd10/biml_RL_research/umit_main/outputs/data/sft/sokoban.jsonl",
+      "sha256": "b74600632e899f0e16457e38627ea4bedfe671fe1a2cf2872af25adbbbedd7ef",
+      "count": 6422
+    },
+    "nestful": {
+      "path": "/home/achowd10/biml_RL_research/umit_main/outputs/data/sft/nestful.jsonl",
+      "sha256": "b001ae6fd25c717fd438d48d0e1b010b231c041f6c10b72d7c93f2de02b567c3",
+      "count": 6941
+    },
+    "order": {
+      "path": "/home/achowd10/biml_RL_research/umit_main/outputs/data/sft/order.json",
+      "sha256": "7175ff5f57ab67d219660ca67d0122c95346a934684d36a6ff58831b2494d9d4",
+      "count": 13363
+    }
+  },
+  "sokoban": {
+    "examples": 6422,
+    "by_difficulty": {
+      "easy": 1698,
+      "medium": 2999,
+      "hard": 1725
+    },
+    "by_turn_type": {
+      "recovery": 142,
+      "dependency": 2561,
+      "planning": 1477,
+      "routine": 2242
+    },
+    "examples_in_recovery_episodes": 990,
+    "trajectories": {
+      "easy": 500,
+      "medium": 350,
+      "hard": 150
+    },
+    "recovery_trajectories": {
+      "easy": 73,
+      "medium": 49,
+      "hard": 20
+    }
+  },
+  "nestful": {
+    "examples": 6941,
+    "by_difficulty": {
+      "2": 1272,
+      "3": 1140,
+      "4+": 4529
+    },
+    "by_turn_type": {
+      "planning": 1248,
+      "dependency": 3229,
+      "routine": 2279,
+      "recovery": 185
+    },
+    "examples_in_recovery_episodes": 1039,
+    "sequences": 1301,
+    "recovery_sequences": 185
+  },
+  "format": "one example per turn: \u00a74.2 messages + prefill -> action (loss on action tokens only)"
+}

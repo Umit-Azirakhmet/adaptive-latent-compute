@@ -1,0 +1,16 @@
+\section*{Summary}
+\textbf{Gate G1 passed.} After an identical one-epoch LoRA SFT warm-up (13{,}316 per-turn examples, 833 steps),
+greedy success on the validation split is, for Ouro-1.4B at its training depth $d=4$, \textbf{66.8\%} on easy Sokoban
+(500 seeds; 95\% CI 62.8--70.8) and \textbf{75.4\%} on 2-call interactive NESTful (61 instances; 63.9--85.2), and for
+Qwen3-1.7B-Base \textbf{52.8\%} (48.4--57.0) and \textbf{73.8\%} (62.3--83.6). Before SFT the best condition was
+6.4\% (Sokoban, Qwen) and 18.0\% (NESTful, Ouro $d=4$). The test split was not touched.
+
+\textbf{Infrastructure.} The shared library (\texttt{alc}) now has frozen interfaces (policy engine, environment, checker,
+trainer, logging), Ouro depth control verified by hooks (exactly $24\times d$ layer calls per forward), corrected FLOPs
+accounting, fixed NESTful stoppers and a subprocess tool sandbox, frozen and deterministic splits, per-turn checkers and
+turn-type labels, and \texttt{load\_policy()} for the two SFT adapters (LoRA only, with an \texttt{ALC\_CARD.json} each).
+
+\textbf{What to watch.} (i) Ouro at $d=1$ is unusable after SFT (0\% on both tasks; it does not produce the action format),
+so $d=1$ is not a viable exit for RQ1/RQ3 without depth-aware training. (ii) Recovery turns are the weak spot for every
+model (Sokoban: 8.6\% Ouro, 5.3\% Qwen correct), which is exactly where RL has room. (iii) Qwen never learned to emit
+\texttt{<|im\_end|>} under LoRA (D18): harmless for generation, but it adds a large constant to sequence log-probs.

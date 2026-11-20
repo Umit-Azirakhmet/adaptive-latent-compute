@@ -1,0 +1,45 @@
+{
+  "run_id": "c0_qwen_sft_sokoban_easy_val",
+  "policy": "qwen_sft",
+  "family": "qwen",
+  "env": "sokoban_easy",
+  "split": "val",
+  "depth": null,
+  "gpu": "NVIDIA A100 80GB PCIe",
+  "metric_family": "ragen_sokoban",
+  "adapter": "/backup/users/achowd10/models/adapters/qwen_sft",
+  "n_episodes": 500,
+  "success_rate": 0.528,
+  "success_ci95": [
+    0.484,
+    0.57
+  ],
+  "valid_format_rate": 1.0,
+  "per_turn_accuracy": 0.2842174197773412,
+  "per_turn_accuracy_by_type": {
+    "dependency": {
+      "acc": 0.9771986970684039,
+      "n": 307
+    },
+    "planning": {
+      "acc": 0.642,
+      "n": 500
+    },
+    "recovery": {
+      "acc": 0.053169734151329244,
+      "n": 1956
+    },
+    "routine": {
+      "acc": 0.49140893470790376,
+      "n": 291
+    }
+  },
+  "mean_turns": 6.108,
+  "mean_tokens_gen": 24.432,
+  "mean_tokens_prefill": 3328.208,
+  "mean_flops": 9465693769695.232,
+  "mean_latency_s": 4.568531983111054,
+  "mean_C_compute": null,
+  "echo_trap_rate": 0.356,
+  "wall_time_s": 2302.5410516262054
+}

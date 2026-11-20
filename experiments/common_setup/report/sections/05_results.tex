@@ -1,0 +1,37 @@
+\section{Results}\label{sec:results}
+\textbf{Depth verification.} Forward hooks on Ouro's decoder layers count exactly $24\times d$ calls per forward pass
+(384/768/1152/1536 for a 16-token generation at $d=1..4$) and record loop indices $0..d{-}1$; latency grows linearly
+with $d$ (Figure~\ref{fig:depth}). Ouro at $d=1$ is slightly faster than Qwen3-1.7B; at $d=4$ it is ${\approx}3\times$ slower.
+
+\begin{figure}[h]\centering
+\includegraphics[width=\linewidth]{figures/c0_depth_verification.pdf}
+\caption{Ouro depth control (\texttt{results/depth\_verification.json}). Left: hooked decoder-layer forwards. Right: generate
+latency for a 341-token prompt + 16 new tokens, 10 repeats (std.\ smaller than the markers).}\label{fig:depth}
+\end{figure}
+
+\textbf{SFT.} Both runs completed all 833 steps (Figure~\ref{fig:loss}): Ouro in 5.14\,h, Qwen in 1.88\,h on the A100.
+Ouro's action-token loss falls to 0.065 (mean of the last 50 steps); Qwen's plateaus at 0.50. The gap is almost entirely the
+final \texttt{<|im\_end|>} token, whose cross-entropy stays at 7.7 nats for Qwen (D18, Section~\ref{sec:analysis}).
+
+\begin{figure}[h]\centering
+\includegraphics[width=0.55\linewidth]{figures/c0_sft_loss.pdf}
+\caption{SFT training loss per optimizer step (16 examples), cross-entropy per action token.}\label{fig:loss}
+\end{figure}
+
+\textbf{G1.} Table~\ref{tab:g1} and Figure~\ref{fig:g1} give every condition. SFT lifts Ouro $d=4$ from 6.2\% to 66.8\% on
+Sokoban and from 18.0\% to 75.4\% on NESTful; Qwen from 6.4\% to 52.8\% and from 6.6\% to 73.8\%. Both models clear the
+5--10\% bar by a wide margin, so G1 passes. Ouro $d=3$ is close to $d=4$ (60.2\% / 75.4\%) at less compute; $d=2$ is weak
+(8.6\% / 23.0\%) and $d=1$ fails.
+
+\begin{figure}[h]\centering
+\includegraphics[width=\linewidth]{figures/c0_sft_success.pdf}
+\caption{Validation success before (hatched) and after SFT. Ouro shaded by depth; Qwen in grey. Error bars: 95\% bootstrap CI.}\label{fig:g1}
+\end{figure}
+
+\begin{table}[h]\centering\scriptsize\setlength{\tabcolsep}{3pt}
+\input{tables/c0_sft_results}
+\caption{G1 evaluation (validation split, greedy). Success, valid-format rate (fraction of turns with a parseable action),
+per-turn accuracy (checker, strict), generated tokens, FLOPs and latency per episode. All columns except latency are on the
+full validation sets; latency is from a separate pass on an idle GPU over the first 50 instances of each set
+(\texttt{results/g1\_latency/}). Metric families: \texttt{ragen\_sokoban} and \texttt{nestful\_interactive}.}\label{tab:g1}
+\end{table}

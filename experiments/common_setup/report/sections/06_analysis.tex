@@ -1,0 +1,25 @@
+\section{Analysis}\label{sec:analysis}
+\textbf{Where the models fail.} Per-turn accuracy by turn type (checker labels) for the SFT models: Sokoban
+\emph{dependency} turns (the push) are nearly always right (Ouro $d=4$ 99.5\%, Qwen 97.7\%) and \emph{planning} turns mostly
+right (72.6\% / 64.2\%), but \emph{recovery} turns, i.e.\ any turn after the trajectory left an optimal path, are almost
+never optimal (8.6\% / 5.3\%, $n=1469$ / 1956). NESTful shows the same pattern: routine turns 97.5\% / 97.6\%, recovery
+2.4\% / 4.3\%. SFT taught the expert's next move but not how to get back on track; this is the main headroom for RL. Qwen
+also falls into repeated-action loops (4+ identical actions) more often on Sokoban (35.6\% of episodes vs 14.4\% for Ouro
+$d=4$; 93.8\% for base Ouro $d=4$).
+
+\textbf{Depth.} Ouro's $d=1$ outputs are not actions (e.g.\ \texttt{Uright!} followed by a copy of the grid, or a copy of
+a tool definition instead of a call), so format validity, not reasoning, is what breaks at low depth. The step from $d=2$
+to $d=3$ is the large one (Sokoban 8.6\%$\to$60.2\%); $d=3\to4$ adds 6.6 points on Sokoban and nothing on NESTful. Because
+SFT models also finish episodes sooner, Ouro-SFT $d=3$ uses \emph{less} compute per Sokoban episode (28.5 TFLOPs) than base
+Ouro at $d=2$ (32.7) while being 10$\times$ more successful.
+
+\textbf{Compute.} At equal success Qwen is far cheaper: on NESTful Qwen-SFT reaches 73.8\% with 17.2 TFLOPs and 2.25\,s per
+episode vs 63.4 TFLOPs and 7.6\,s for Ouro $d=4$ (75.4\%). On Sokoban Ouro $d=4$ is 14 points better at 3.5$\times$ the FLOPs.
+Base-model latencies are inflated by long, unstopped outputs (e.g.\ 340 generated tokens per NESTful episode at $d=1$).
+
+\textbf{Qwen and \texttt{<|im\_end|>}.} On 64 training examples after SFT, Qwen's mean cross-entropy on the final
+\texttt{<|im\_end|>} token is 7.74 nats while Ouro's is small; without it the two models' action losses are similar.
+Qwen3-\emph{Base} has never been trained to produce the ChatML turn-end token and LoRA on the projections does not learn it.
+Generation is unaffected because both environments stop on structure (\texttt{</answer>}, complete JSON object), and all of
+Qwen's turns are valid. RL code that sums log-probs over the whole action including the turn-end token will see a constant
+$\approx-7.7$ for Qwen; D18 proposes training that one embedding row or excluding the token from RL log-probs.

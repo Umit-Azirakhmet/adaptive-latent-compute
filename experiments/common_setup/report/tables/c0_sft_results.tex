@@ -1,0 +1,27 @@
+\begin{tabular}{llrrlrrrrr}
+\toprule
+Env & Policy & d & n & Success \% [95\% CI] & Valid \% & Turn acc. \% & Gen tok/ep & TFLOPs/ep & Latency s/ep \\
+\midrule
+Sokoban easy & ouro\_base & 1 & 500 & 0.0 [0.0, 0.0] & 0.0 & 0.0 & 81.5 & 17.2 & 3.74 \\
+Sokoban easy & ouro\_base & 2 & 500 & 6.0 [4.0, 8.2] & 100.0 & 3.4 & 38.0 & 32.7 & 3.54 \\
+Sokoban easy & ouro\_base & 3 & 500 & 4.8 [3.0, 6.8] & 100.0 & 2.8 & 38.4 & 49.6 & 4.37 \\
+Sokoban easy & ouro\_base & 4 & 500 & 6.2 [4.2, 8.4] & 100.0 & 3.6 & 38.0 & 65.3 & 4.84 \\
+Sokoban easy & qwen\_base & -- & 500 & 6.4 [4.4, 8.6] & 100.0 & 3.2 & 37.9 & 15.8 & 6.89 \\
+Sokoban easy & ouro\_sft & 1 & 500 & 0.0 [0.0, 0.0] & 0.2 & 0.0 & 149.2 & 17.4 & 5.07 \\
+Sokoban easy & ouro\_sft & 2 & 500 & 8.6 [6.2, 11.0] & 100.0 & 7.3 & 37.4 & 32.1 & 3.41 \\
+Sokoban easy & ouro\_sft & 3 & 500 & 60.2 [55.8, 64.4] & 100.0 & 32.9 & 24.6 & 28.5 & 2.47 \\
+Sokoban easy & ouro\_sft & 4 & 500 & 66.8 [62.8, 70.8] & 100.0 & 40.4 & 21.8 & 33.1 & 2.51 \\
+Sokoban easy & qwen\_sft & -- & 500 & 52.8 [48.4, 57.0] & 100.0 & 28.4 & 24.4 & 9.5 & 4.19 \\
+\midrule
+NESTful 2-call & ouro\_base & 1 & 61 & 0.0 [0.0, 0.0] & 0.0 & 0.0 & 347.8 & 29.5 & 6.56 \\
+NESTful 2-call & ouro\_base & 2 & 61 & 0.0 [0.0, 0.0] & 63.3 & 2.0 & 287.3 & 55.2 & 11.00 \\
+NESTful 2-call & ouro\_base & 3 & 61 & 11.5 [4.9, 19.7] & 75.1 & 15.2 & 198.2 & 73.0 & 11.23 \\
+NESTful 2-call & ouro\_base & 4 & 61 & 18.0 [9.8, 27.9] & 92.1 & 24.4 & 166.1 & 91.2 & 12.82 \\
+NESTful 2-call & qwen\_base & -- & 61 & 6.6 [1.6, 13.1] & 85.6 & 22.0 & 201.6 & 27.2 & 4.91 \\
+NESTful 2-call & ouro\_sft & 1 & 61 & 0.0 [0.0, 0.0] & 39.4 & 0.0 & 326.0 & 27.9 & 6.62 \\
+NESTful 2-call & ouro\_sft & 2 & 61 & 23.0 [13.1, 34.4] & 94.1 & 23.3 & 161.8 & 42.9 & 6.31 \\
+NESTful 2-call & ouro\_sft & 3 & 61 & 75.4 [63.9, 85.2] & 100.0 & 70.9 & 98.3 & 47.0 & 5.59 \\
+NESTful 2-call & ouro\_sft & 4 & 61 & 75.4 [63.9, 85.2] & 98.0 & 68.0 & 100.2 & 63.4 & 7.60 \\
+NESTful 2-call & qwen\_sft & -- & 61 & 73.8 [62.3, 83.6] & 100.0 & 66.7 & 96.9 & 17.2 & 2.25 \\
+\bottomrule
+\end{tabular}

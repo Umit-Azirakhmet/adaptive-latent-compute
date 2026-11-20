@@ -27,8 +27,9 @@ def main() -> None:
     with open(args.config, "r", encoding="utf-8") as f:
         cfg = yaml.safe_load(f)
 
-    device = args.device or cfg.get("device", "cuda:2")
-    engine = OuroEngine(model_id=cfg["model_id"], depth=int(cfg["depth"]), device=device)
+    device = args.device or cfg.get("device")
+    depths = [int(d) for d in (cfg.get("depths") or [cfg.get("depth", 2)])]
+    engine = OuroEngine(model_id=cfg.get("model_id"), depth=depths[0], device=device)
     gen = GenerationConfig(**cfg.get("generation", {}))
     env_cfg = dict(cfg.get("env", {}))
     if "dim_room" in env_cfg:
@@ -37,6 +38,8 @@ def main() -> None:
     out_path = cfg.get("output_jsonl", "outputs/eval/sokoban.jsonl")
     episodes = []
     with JSONLLogger(out_path) as logger:
+      for depth in depths:
+        engine.set_depth(depth)
         for seed in cfg.get("seeds", [15, 22, 40, 46, 1, 6, 3, 4]):
             ep = run_sokoban_episode(
                 engine,
@@ -61,9 +64,14 @@ def main() -> None:
                     "valid_action_turns": ep.valid_action_turns,
                     "total_latency_s": ep.total_latency_s,
                     "total_flops_estimate": ep.total_flops_estimate,
+                    "depth": depth,
                 }
             )
 
+    by_depth = {}
+    for d in depths:
+        eps = [e for e in episodes if e["depth"] == d]
+        by_depth[d] = {"n": len(eps), "success_rate": sum(e["success"] for e in eps) / max(1, len(eps))}
     n = max(1, len(episodes))
     turns = sum(e["turns"] for e in episodes)
     valid_turns = sum(e["valid_action_turns"] for e in episodes)
@@ -75,6 +83,7 @@ def main() -> None:
         "mean_latency_s": sum(e["total_latency_s"] for e in episodes) / n,
         "mean_flops_estimate": sum(e["total_flops_estimate"] for e in episodes) / n,
         "mean_reward": sum(e["total_reward"] for e in episodes) / n,
+        "by_depth": by_depth,
         "episodes": episodes,
         "metric_family": "ragen_sokoban",
     }

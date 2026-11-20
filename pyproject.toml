@@ -12,3 +12,11 @@ dependencies = []
 
 [tool.setuptools.packages.find]
 include = ["alc*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+filterwarnings = [
+    "ignore::DeprecationWarning",
+    "ignore::UserWarning:gym.*",
+]
+markers = ["gpu: needs a CUDA GPU and the local base models"]

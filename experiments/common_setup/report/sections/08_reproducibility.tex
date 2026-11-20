@@ -1,0 +1,17 @@
+\section{Reproducibility}
+Code: branch \texttt{stage0-common-setup}. Environment: conda \texttt{alc}, \texttt{requirements.lock.txt}
+(Table~\ref{tab:versions}); \texttt{pip check} is clean. Paths: \texttt{configs/common/paths.yaml} (override with
+\texttt{ALC\_PATHS} / \texttt{ALC\_MODEL\_ROOT} / \texttt{ALC\_DEVICE}; template \texttt{paths\_3090.example.yaml}).
+Models are loaded only from local copies with \texttt{HF\_HUB\_OFFLINE=1}.
+\begin{itemize}\setlength\itemsep{0pt}
+\item Splits: \texttt{build\_eval\_splits.py} $\to$ \texttt{configs/common/eval\_splits.yaml} (deterministic across processes).
+\item SFT data: \texttt{build\_sft\_data.py}; manifest with SHA-256 of every file in \texttt{outputs/data/sft/manifest.json}.
+\item SFT: \texttt{run\_sft.py --model \{ouro,qwen\}} $\to$ \texttt{<model\_root>/adapters/\{ouro,qwen\}\_sft} (LoRA weights +
+\texttt{ALC\_CARD.json}: base revision, LoRA config, data hashes, hyper-parameters, git commit, GPU, time, loss, G1 metrics).
+\item G1: \texttt{eval\_g1.py --policy \dots}; summaries in \texttt{results/g1/}, latency in \texttt{results/g1\_latency/},
+raw turn/episode JSONL in \texttt{outputs/common\_setup/g1/}.
+\item Depth check: \texttt{depth\_verification.py}; figures and tables: \texttt{analysis/make\_figures.py}.
+\item The overnight order of all runs is \texttt{scripts/overnight\_pipeline.sh}.
+\item Tests: \texttt{pytest -q} (GPU tests load both base models and both adapters).
+\end{itemize}
+Load an adapter: \texttt{from alc.models import load\_policy; pol = load\_policy("ouro\_sft", depth=4)}.

@@ -1,0 +1,47 @@
+{
+  "condition": "ouro_d2_constrained",
+  "policy": "ouro_sft",
+  "env": "sokoban",
+  "difficulty": "hard",
+  "split": "test",
+  "depth": 2,
+  "exit_threshold": 1.0,
+  "constrained": true,
+  "gpu": "NVIDIA A100 80GB PCIe",
+  "metric_family": "ragen_sokoban",
+  "n_episodes": 300,
+  "success_rate": 0.01,
+  "success_ci95": [
+    0.0,
+    0.02
+  ],
+  "valid_format_rate": 1.0,
+  "per_turn_accuracy": 0.052083333333333336,
+  "per_turn_accuracy_by_type": {
+    "dependency": {
+      "acc": 0.28688524590163933,
+      "n": 122
+    },
+    "planning": {
+      "acc": 0.26253687315634217,
+      "n": 339
+    },
+    "recovery": {
+      "acc": 0.027315247895229187,
+      "n": 5345
+    },
+    "routine": {
+      "acc": 0.273972602739726,
+      "n": 146
+    }
+  },
+  "mean_turns": 19.84,
+  "mean_tokens_gen": 39.68,
+  "mean_tokens_prefill": 23779.683333333334,
+  "mean_flops": 117515961542929.06,
+  "mean_latency_s": 9.683227019446592,
+  "mean_C_compute": 0.5,
+  "echo_trap_rate": 0.02666666666666667,
+  "wall_time_s": 2997.445073366165,
+  "mean_valid_format_rate": 1.0
+}

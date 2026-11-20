@@ -1,0 +1,37 @@
+{
+  "run_id": "c0_ouro_base_nestful_2_val_d1",
+  "policy": "ouro_base",
+  "family": "ouro",
+  "env": "nestful_2",
+  "split": "val",
+  "depth": 1,
+  "gpu": "NVIDIA A100 80GB PCIe",
+  "metric_family": "nestful_interactive",
+  "adapter": null,
+  "n_episodes": 61,
+  "success_rate": 0.0,
+  "success_ci95": [
+    0.0,
+    0.0
+  ],
+  "valid_format_rate": 0.0,
+  "per_turn_accuracy": 0.0,
+  "per_turn_accuracy_by_type": {
+    "planning": {
+      "acc": 0.0,
+      "n": 61
+    },
+    "recovery": {
+      "acc": 0.0,
+      "n": 244
+    }
+  },
+  "mean_turns": 5,
+  "mean_tokens_gen": 347.8196721311475,
+  "mean_tokens_prefill": 11573.754098360656,
+  "mean_flops": 29476352210037.508,
+  "mean_latency_s": 11.520442346446826,
+  "mean_C_compute": 0.25,
+  "echo_trap_rate": 0.0,
+  "wall_time_s": 705.6271529197693
+}

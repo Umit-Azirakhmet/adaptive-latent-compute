@@ -1,0 +1,60 @@
+\section{Prompts}
+Both models receive the same message lists, rendered with each tokenizer's ChatML template.
+\textbf{Sokoban} (system message; the user message holds the current grid, the legend and the number of actions left; the
+assistant turn is prefilled with \texttt{<answer>}):
+{\footnotesize\begin{verbatim}
+You're a helpful assistant. You are solving the Sokoban puzzle.
+You are the player and you need to push all boxes to targets.
+When you are right next to a box, you can push it by moving in the same direction.
+You cannot push a box through a wall, and you cannot pull a box.
+Grid legend: #=wall, _=empty, O=target, X=box, √=box on target, P=player, S=player on target.
+Find P (player), X (box), and O (target). Choose the move that pushes X onto O
+(or moves P beside X first).
+Valid action tokens (exactly these spellings): Up, Down, Left, Right.
+Format: put ONE action inside <answer>...</answer> (or two joined by ||).
+Format demos only (NOT solutions): <answer>Up</answer> <answer>Down</answer> ...
+Read the CURRENT grid and pick the correct direction. No explanations.
+Respond with EXACTLY this format and no other text: <answer> [your answer] </answer>
+\end{verbatim}}
+Example user message (val seed 100{,}000, easy):
+{\footnotesize\begin{verbatim}
+Current state:
+######
+#___##
+#___##
+#___##
+#P_XO#
+######
+Legend: # wall | _ empty | O target | X box | √ box-on-target | P player | S player-on-target
+Actions left this episode: 10.
+\end{verbatim}}
+\textbf{NESTful interactive} (system message, abridged; the first user message holds the tool list as JSON and the query,
+later user messages hold the executed tool feedback):
+{\footnotesize\begin{verbatim}
+You are a tool-using assistant for nested API calls.
+Each turn, emit EXACTLY ONE compact single-line JSON object and nothing else.
+No markdown, no prose, no role tags, no extra lines after the JSON.
+Allowed objects:
+1) Tool call: {"name":"func","arguments":{...},"label":"$var_k"}
+2) Final answer: {"final_answer": <value>}  -- ONLY after you have received tool feedback.
+Rules:
+- Turn 1 MUST be a tool call (never final_answer).
+- Do NOT emit a JSON array / list of calls.
+- Use only valid JSON literals ... Never write bare expressions like 2/3.
+- Arguments that reuse prior results must use "$var_k.field$" strings.
+...
+\end{verbatim}}
+SFT targets are the action text followed by \texttt{<|im\_end|>} (Sokoban: \texttt{Up</answer><|im\_end|>} after the prefill).
+
+\section{Run log (A100 80GB PCIe, 11--12 Nov 2026, PST)}
+\begin{tabular}{lp{11.5cm}}
+\toprule
+22:41--03:50 & Ouro SFT, 833 steps (5.14\,h; shared the GPU with the base-model G1 runs) \\
+22:47--02:33 & base G1 (Ouro $d=1..3$, Qwen Sokoban); NESTful runs at Ouro $d=3$ and Qwen crashed (D17) \\
+02:34--04:25 & fix D17; re-run of the crashed/remaining base conditions \\
+03:50--05:30 & Ouro-SFT G1, $d=1..4$ in parallel \\
+04:03--05:56 & Qwen SFT re-run from scratch after the session-owned chain died (D20; 1.88\,h) \\
+05:56--06:37 & Qwen-SFT G1 \\
+06:37--08:15 & clean latency pass (50 instances per condition), depth verification, figures \\
+\bottomrule
+\end{tabular}

@@ -1,5 +1,4 @@
-model_id: ByteDance/Ouro-1.4B
-device: cuda:2
+model_id: null  # null -> base_models.ouro in configs/common/paths.yaml (device from there too)
 depth: 3
 limit: 16
 icl_count: 3

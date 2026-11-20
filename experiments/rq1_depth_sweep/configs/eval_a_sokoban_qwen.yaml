@@ -1,0 +1,7 @@
+policy: qwen_sft
+depth: 4
+exit_threshold: 1.0
+env: sokoban
+difficulty: all
+split: test
+constrained: false

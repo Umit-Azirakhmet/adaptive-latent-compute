@@ -1,0 +1,12 @@
+\begin{tabular}{lllrrrr}
+\toprule
+Env & Difficulty & Setting & Train & Val & Test & Opt. len (val) \\
+\midrule
+Sokoban & easy & 6x6, 1 box, sd 10, 10 turns & 0--99,999 (on the fly) & 500 & 1000 & 3.3 \\
+Sokoban & medium & 7x7, 2 box, sd 20, 15 turns & 0--99,999 (on the fly) & 478 & 967 & 8.6 \\
+Sokoban & hard & 8x8, 2 box, sd 30, 20 turns & 0--99,999 (on the fly) & 485 & 975 & 11.0 \\
+NESTful & 2 calls & gold length + 3 turns & 424 & 61 & 121 & -- \\
+NESTful & 3 calls & gold length + 3 turns & 285 & 41 & 81 & -- \\
+NESTful & 4+ calls & gold length + 3 turns & 592 & 84 & 169 & -- \\
+\bottomrule
+\end{tabular}
