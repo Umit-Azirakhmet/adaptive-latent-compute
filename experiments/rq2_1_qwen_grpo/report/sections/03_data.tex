@@ -1,0 +1,2 @@
+\section{Data and evaluation sets}
+Training instances only (no labels): Sokoban seeds drawn from the train range $0$--$99{,}999$ (same usability filter as val/test); NESTful 70\% train split, sampled with replacement. Curriculum: Sokoban easy (0--30\%) $\to$ easy+medium 50/50 (30--70\%) $\to$ 40/40/20 (70--100\%); NESTful 2-call (0--30\%) $\to$ natural frequency. Validation: fixed val instances, greedy, every 25 steps (step 0 = SFT). Test: RQ1 harness (Evaluation A, first 300 test seeds per Sokoban difficulty, full NESTful test; Evaluation B on RQ1's frozen state set).

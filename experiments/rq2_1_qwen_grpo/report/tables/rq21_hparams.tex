@@ -1,0 +1,46 @@
+\begin{tabular}{ll}
+\toprule
+setting & value \\
+\midrule
+frozen & False \\
+loss & grpo \\
+group\_size & 8 \\
+tasks\_per\_step & 16 \\
+steps & 200 \\
+ppo\_epochs & 1 \\
+num\_minibatches & 1 \\
+clip\_eps & 0.2 \\
+kl\_beta & 0.02 \\
+kl\_estimator & k3 \\
+adv\_eps & 1e-06 \\
+adv\_std & unbiased \\
+drop\_zero\_var\_groups & True \\
+lr & 1e-05 \\
+warmup\_steps & 10 \\
+lr\_schedule & constant \\
+weight\_decay & 0.0 \\
+adam\_betas & [0.9, 0.999] \\
+grad\_clip & 1.0 \\
+lora\_init & merge\_sft\_new\_adapter \\
+lora\_r & 16 \\
+lora\_alpha & 32 \\
+lora\_dropout & 0.0 \\
+lora\_targets & ['q\_proj', 'k\_proj', 'v\_proj', 'o\_proj', 'gate\_proj', 'up\_proj', 'down\_proj'] \\
+gradient\_checkpointing & True \\
+dtype & bfloat16 \\
+depth & 4 \\
+temperature & 1.0 \\
+top\_p & 1.0 \\
+top\_k & 0 \\
+max\_turns & None \\
+max\_new\_tokens & None \\
+batched\_generation & auto \\
+rollout\_batch\_size & 64 \\
+micro\_batch\_tokens & 12288 \\
+micro\_batch\_size & 16 \\
+val\_every & 25 \\
+val\_at\_start & True \\
+save\_every & 50 \\
+keep\_rollouts & True \\
+\bottomrule
+\end{tabular}

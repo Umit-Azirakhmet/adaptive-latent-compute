@@ -79,6 +79,26 @@ def load_policy(
         exit_threshold: Ouro exit gate (< 1 enables it; ``depth`` = max loops).
     """
     r = resolve(name_or_path)
+    parent = (r.get("card") or {}).get("parent_adapter")
+    if parent and r["adapter"] is not None:
+        # Stacked RL checkpoint (alc/rl/policy_setup.py): merge the parent (SFT) adapter
+        # into the base first, then load this adapter on top.
+        eng = load_policy(parent, device=device, depth=depth, merge=True, exit_threshold=exit_threshold, dtype=dtype)
+        from peft import PeftModel
+
+        eng.model = PeftModel.from_pretrained(eng.model, str(r["adapter"]), is_trainable=trainable)
+        if merge and not trainable:
+            eng.model = eng.model.merge_and_unload()
+        eng.model.eval()
+        eng.name = r["name"]
+        eng.card = r.get("card")
+        eng.adapter_path = str(r["adapter"])
+        eng.parent_adapter_path = str(parent)
+        eng.refresh_param_counts()
+        if r["family"] == "ouro":
+            eng._install_exit_hook()
+            eng.set_depth(eng.depth, exit_threshold=eng.exit_threshold)
+        return eng
     if r["family"] == "ouro":
         from alc.ouro.inference import OuroEngine
 

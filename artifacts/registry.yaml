@@ -5,7 +5,9 @@ qwen_sft:          {owner: Akash, path: /backup/users/achowd10/models/adapters/q
 eval_splits:       {owner: Akash, path: configs/common/eval_splits.yaml, status: ready}
 sft_data:          {owner: Akash, path: outputs/data/sft/manifest.json, status: ready}
 sft_config:        {owner: Akash, path: configs/common/sft.yaml, status: ready}
-grpo_config:       {owner: Vlad,  path: configs/common/grpo_config.yaml, status: planned}
+grpo_config:       {owner: Vlad,  path: configs/common/grpo_config.yaml, status: planned, note: "trainer alc/rl/ built + smoke-tested; freeze after the G2 pilot"}
+qwen_grpo_sokoban: {owner: Vlad,  path: outputs/checkpoints/rq21_qwen_grpo_sokoban_curriculum_s0, load: "load_policy('<path>')", status: planned}
+qwen_grpo_nestful: {owner: Vlad,  path: outputs/checkpoints/rq21_qwen_grpo_nestful_curriculum_s0, load: "load_policy('<path>')", status: planned}
 oracle_labels_v1:  {owner: Umit,  path: experiments/rq1_depth_sweep/results/oracle_labels_v1.jsonl, status: ready}
 gate_summary:       {owner: Umit,  path: experiments/rq1_depth_sweep/results/gate_summary.csv, status: ready}
 best_ouro:         {owner: Akash, path: null, status: planned}

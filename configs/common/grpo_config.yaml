@@ -1,0 +1,48 @@
+# Shared GRPO hyperparameters (RQ2.1 §4). RQ2.1 and RQ2.2 runs import this file unchanged
+# (fairness rule, master plan §4). Tune ONLY in the RQ2.1 pilot (Gate G2), then set
+# frozen: true and mark grpo_config ready in artifacts/registry.yaml.
+frozen: false
+loss: grpo
+group_size: 8              # G
+tasks_per_step: 16         # B  -> 128 episodes / step
+steps: 200                 # rollout budget = steps x B x G (matched quantity for RQ2.2)
+ppo_epochs: 1
+num_minibatches: 1         # 1 optimizer step per batch -> fully on-policy (ratio = 1)
+clip_eps: 0.2
+kl_beta: 0.02              # try 0 in the pilot if learning is too slow
+kl_estimator: k3
+adv_eps: 1.0e-6
+adv_std: unbiased
+drop_zero_var_groups: true
+
+lr: 1.0e-5
+warmup_steps: 10
+lr_schedule: constant
+weight_decay: 0.0
+adam_betas: [0.9, 0.999]
+grad_clip: 1.0
+
+lora_init: merge_sft_new_adapter   # SFT merged into base + fresh LoRA; reference = adapter disabled
+lora_r: 16
+lora_alpha: 32
+lora_dropout: 0.0
+lora_targets: [q_proj, k_proj, v_proj, o_proj, gate_proj, up_proj, down_proj]
+gradient_checkpointing: true
+dtype: bfloat16
+depth: 4                   # Ouro only (gate off); ignored by Qwen
+
+temperature: 1.0
+top_p: 1.0
+top_k: 0
+max_turns: null            # env default (01 §3): Sokoban 10/15/20, NESTful gold+3
+max_new_tokens: null       # env default (01 §4.2): Sokoban 16, NESTful 128
+batched_generation: auto
+rollout_batch_size: 64
+micro_batch_tokens: 12288
+micro_batch_size: 16
+
+val_every: 25
+val_at_start: true
+save_every: 50
+keep_rollouts: true
+wandb: {enabled: false, project: alc}

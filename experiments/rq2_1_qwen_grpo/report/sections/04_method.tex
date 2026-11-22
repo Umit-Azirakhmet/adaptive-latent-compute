@@ -1,0 +1,9 @@
+\section{Method and training details}
+GRPO with episode-level group-normalised advantages $A_j=(R_j-\bar R)/(\mathrm{std}(R)+10^{-6})$, zero-variance groups dropped, PPO-clip loss on action tokens only plus $\beta\,\mathrm{KL}_{k_3}(\pi\,\|\,\pi_\text{SFT})$, token-mean over the step.
+LoRA: the SFT adapter is merged into the base and a fresh LoRA ($r{=}16,\alpha{=}32$) is trained; the reference is the same network with the RL adapter disabled.
+\subsection*{Hyperparameters (values actually used)}
+\gentab{rq21_hparams}
+\subsection*{Rewards}
+\gentab{rq21_rewards}
+\subsection*{Compute used}
+\gentab{rq21_compute_used}

@@ -208,6 +208,8 @@ class SokobanTask:
             info.update(valid=True, action=names[0], action_is_effective=bool(env_info.get("action_is_effective")))
         info["dist_after"] = self.solver.distance(self.state)
         bot_after = self.solver.boxes_on_target(self.state)
+        info["boxes_on_target_before"] = bot_before
+        info["boxes_on_target_after"] = bot_after
         self._prev = PrevTurn(valid=info["valid"], correct=bool(info["correct"]),
                               boxes_on_target_before=bot_before, boxes_on_target_after=bot_after)
         self.history.append({"obs_before": obs_before, "llm_response": normalized, "llm_raw": action_text,

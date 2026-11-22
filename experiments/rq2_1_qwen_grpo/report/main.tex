@@ -1,0 +1,31 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb,graphicx,booktabs,xcolor,caption,subcaption}
+\usepackage[numbers]{natbib}
+\usepackage[colorlinks=true,citecolor=blue,linkcolor=blue]{hyperref}
+\newcommand{\Ccomp}{C_{\text{compute}}}
+\newcommand{\Rtask}{R_{\text{task}}}
+% include a generated figure/table if it exists, else a placeholder (report always compiles)
+\newcommand{\genfig}[2]{\IfFileExists{figures/#1.pdf}{\includegraphics[width=#2]{figures/#1}}{\fbox{\texttt{#1} not generated yet}}}
+\newcommand{\gentab}[1]{\IfFileExists{tables/#1.tex}{\input{tables/#1}}{\fbox{\texttt{#1} not generated yet}}}
+\title{RQ2.1: Dense Baseline --- Qwen3-1.7B + GRPO}
+\author{Vlad Pavlovich}
+\sloppy
+\begin{document}
+\maketitle
+\input{sections/00_summary}
+\input{sections/01_question}
+\input{sections/02_setup}
+\input{sections/03_data}
+\input{sections/04_method}
+\input{sections/05_results}
+\input{sections/06_analysis}
+\input{sections/07_deviations}
+\input{sections/08_reproducibility}
+\appendix
+\input{sections/A_appendix}
+\bibliographystyle{plainnat}
+\bibliography{../../../tex/refs}
+\end{document}

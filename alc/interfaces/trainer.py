@@ -38,6 +38,10 @@ class TurnSample:
         old_logprobs_per_loop: ``[depth, T]`` per-loop log-probs (RLTT), else ``None``.
         reward: per-turn reward component(s) summed (e.g. format penalty).
         info: the env ``info`` dict of this turn (valid, success, turn_type, ...).
+        prompt_ids: the exact prompt token ids (incl. prefill) the action was sampled
+            from; lets the loss skip re-tokenizing ``context``.
+        ref_logprobs: ``[T]`` reference-policy log-probs (detached) for the KL term.
+        meta: per-turn bookkeeping (tokens, FLOPs, ...).
     """
 
     context: Context
@@ -48,6 +52,9 @@ class TurnSample:
     old_logprobs_per_loop: Any = None
     reward: float = 0.0
     info: Dict[str, Any] = field(default_factory=dict)
+    prompt_ids: Optional[List[int]] = None
+    ref_logprobs: Any = None
+    meta: Dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass

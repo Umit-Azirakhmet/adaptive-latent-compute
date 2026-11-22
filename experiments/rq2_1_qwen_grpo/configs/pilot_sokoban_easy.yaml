@@ -1,0 +1,15 @@
+# Gate G2 pilot (RQ2.1 §5): easy Sokoban only, 50 steps, G=8, B=8.
+base: configs/common/grpo_config.yaml
+run_id: rq21_qwen_grpo_sokoban_easy_s0
+env: sokoban
+init_policy: qwen_sft
+steps: 50
+tasks_per_step: 8
+group_size: 8
+curriculum:
+  phases:
+    - {until: 1.0, mix: {easy: 1.0}}
+val: {difficulties: [easy], n_per_difficulty: 100}
+val_every: 10
+save_every: 25
+gate: g2
