@@ -1,0 +1,9 @@
+# Shared Sokoban RL task setup (RQ2.1 §2), used unchanged by RQ2.1 and RQ2.2 (fairness rule).
+base: configs/common/grpo_config.yaml
+env: sokoban
+curriculum:      # the easy+medium phase is 50/50 (the plan does not specify the mix)
+  phases:
+    - {until: 0.3, mix: {easy: 1.0}}
+    - {until: 0.7, mix: {easy: 0.5, medium: 0.5}}
+    - {until: 1.0, mix: {easy: 0.4, medium: 0.4, hard: 0.2}}
+val: {difficulties: [easy, medium, hard], n_per_difficulty: 100}

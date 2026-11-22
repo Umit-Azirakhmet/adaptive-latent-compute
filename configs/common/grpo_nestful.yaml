@@ -1,0 +1,12 @@
+# Shared NESTful RL task setup (RQ2.1 §2), used unchanged by RQ2.1 and RQ2.2 (fairness rule).
+base: configs/common/grpo_config.yaml
+env: nestful
+curriculum:      # 2-call only, then all buckets by natural frequency
+  phases:
+    - {until: 0.3, mix: {"2": 1.0}}
+    - {until: 1.0, mix: natural}
+val: {difficulties: ["2", "3", "4+"], n_per_difficulty: null}   # full val split
+# memory only (prompts carry the tool catalog); verified to fit 24 GB with Qwen
+rollout_batch_size: 32
+micro_batch_tokens: 16384
+micro_batch_size: 8
