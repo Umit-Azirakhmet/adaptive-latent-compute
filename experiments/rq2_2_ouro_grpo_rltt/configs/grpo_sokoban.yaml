@@ -1,0 +1,6 @@
+base: configs/common/grpo_sokoban.yaml
+study: rq2_2_ouro_grpo_rltt
+run_id: rq22_ouro_grpo_sokoban_curriculum_s0
+init_policy: ouro_sft
+depth: 4
+loss: grpo
