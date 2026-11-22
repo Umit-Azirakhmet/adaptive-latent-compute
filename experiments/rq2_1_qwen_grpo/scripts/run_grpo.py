@@ -18,11 +18,13 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
+os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")  # less fragmentation
 sys.path.insert(0, str(ROOT))
 
 from alc.paths import get_paths  # noqa: E402
@@ -74,6 +76,14 @@ def main() -> None:
     print(json.dumps({"run_id": cfg.run_id, "env": cfg.env, "steps": cfg.steps, "B": cfg.tasks_per_step,
                       "G": cfg.group_size, "rollout_budget": cfg.rollout_budget, "out": str(out_dir)}), flush=True)
 
+    cap = os.environ.get("ALC_GPU_MEM_GB")  # e.g. 24: emulate an RTX 3090 on a bigger GPU
+    if cap:
+        import torch
+
+        dev = torch.device(args.device or p.device)
+        total = torch.cuda.get_device_properties(dev).total_memory / 2 ** 30
+        torch.cuda.set_per_process_memory_fraction(min(1.0, float(cap) / total), dev)
+        print(f"GPU memory capped at {cap} GB of {total:.0f} GB", flush=True)
     policy = build_rl_policy(cfg, device=args.device)
     policy.model.print_trainable_parameters()
     wb = None

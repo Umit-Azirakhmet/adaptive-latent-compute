@@ -71,6 +71,7 @@ class GRPOConfig:
     top_p: float = 1.0
     top_k: int = 0                          # 0 = off (sample from the full policy)
     rollout_batch_size: int = 32            # max concurrent sequences per generate() call
+    rollout_batch_tokens: Optional[int] = None  # max padded (prompt+new) tokens per generate() call
     batched_generation: Union[bool, str] = "auto"  # auto: True for qwen, False for ouro
     max_turns: Optional[int] = None         # None = env default (01 §3)
     max_new_tokens: Optional[int] = None    # None = env default (16 Sokoban / 128 NESTful)

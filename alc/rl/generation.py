@@ -146,8 +146,13 @@ def _cut_kwargs(engine: Any, gen: GenerationConfig) -> Dict[str, Any]:
 
 @torch.inference_mode()
 def sample_actions(engine: Any, contexts: Sequence[ContextLike], gen: GenerationConfig, *,
-                   depth: Optional[int] = None, batch_size: int = 32, batched: bool = True) -> List[SampledAction]:
-    """Sample one action per context. Output order = input order."""
+                   depth: Optional[int] = None, batch_size: int = 32, batched: bool = True,
+                   max_batch_tokens: Optional[int] = None) -> List[SampledAction]:
+    """Sample one action per context. Output order = input order.
+
+    A generate() chunk holds at most ``batch_size`` rows and, if set, at most
+    ``max_batch_tokens`` padded tokens (prompt + max_new_tokens), which bounds the KV cache.
+    """
     if gen.constrained_decoding:
         raise ValueError("constrained decoding is OFF for RL (01 §4.3)")
     if not contexts:
@@ -163,8 +168,16 @@ def sample_actions(engine: Any, contexts: Sequence[ContextLike], gen: Generation
     pad = tok.pad_token_id
     stop_ids = stop_token_ids(engine, gen)
     cut_kw = _cut_kwargs(engine, gen)
-    for c0 in range(0, len(order), max(1, batch_size)):
-        idx = order[c0:c0 + batch_size]
+    chunks: List[List[int]] = []
+    for i in order:  # ascending length: the newest row is always the longest of its chunk
+        cur = chunks[-1] if chunks else None
+        size = len(prompt_ids[i]) + gen.max_new_tokens
+        if (cur is None or len(cur) >= max(1, batch_size)
+                or (max_batch_tokens and size * (len(cur) + 1) > max_batch_tokens)):
+            chunks.append([i])
+        else:
+            cur.append(i)
+    for idx in chunks:
         L = max(len(prompt_ids[i]) for i in idx)
         ids = torch.full((len(idx), L), pad, dtype=torch.long)
         mask = torch.zeros((len(idx), L), dtype=torch.long)

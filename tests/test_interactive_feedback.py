@@ -22,3 +22,15 @@ def test_build_messages_with_bytes_feedback():
     hist = [{"action": {"name": "f", "arguments": {}}, "feedback": {"ok": True, "result": b"\x00bin"}}]
     msgs = build_interactive_messages(sample, hist)
     assert any("bin" in m["content"] for m in msgs)
+
+
+def test_huge_int_feedback_is_printable():
+    import json
+
+    from alc.nestful.interactive import _dumps, sanitize_feedback
+
+    big = 10 ** 6000
+    fb = {"status": "ok", "label": "$var1", "result": {"output_0": big, big: [big, 3]}}
+    out = sanitize_feedback(fb)
+    assert str(out) and json.loads(_dumps(fb))["result"]["output_0"].startswith("<int with ~6001 digits")
+    assert sanitize_feedback({"x": 12345}) == {"x": 12345}  # normal ints untouched

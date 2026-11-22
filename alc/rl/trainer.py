@@ -104,7 +104,8 @@ class GRPOTrainer(Trainer):
             self.policy, pool or self.pool, instances, group_ids=group_ids, reward_fn=self.reward_fn,
             temperature=self.cfg.temperature, top_p=self.cfg.top_p, top_k=self.cfg.top_k, greedy=greedy,
             depth=self.depth, batch_size=self.cfg.rollout_batch_size, batched=self.batched,
-            max_turns=self.cfg.max_turns, max_new_tokens=self.cfg.max_new_tokens)
+            max_turns=self.cfg.max_turns, max_new_tokens=self.cfg.max_new_tokens,
+            max_batch_tokens=self.cfg.rollout_batch_tokens)
 
     def evaluate(self, instances: Optional[Sequence[Tuple[Any, str]]] = None) -> Dict[str, float]:
         """Greedy validation on fixed instances."""
@@ -182,11 +183,18 @@ class GRPOTrainer(Trainer):
     def train_step(self) -> Dict[str, Any]:
         cfg = self.cfg
         t0 = time.time()
+        cuda = torch.cuda.is_available()
+        if cuda:
+            torch.cuda.reset_peak_memory_stats()
         tasks = self.curriculum.sample(self.step, cfg.tasks_per_step)
         instances = [inst for inst in tasks for _ in range(cfg.group_size)]
         gids = [f"{self.step}-{g}" for g in range(len(tasks)) for _ in range(cfg.group_size)]
         eps = self.rollout(instances, group_ids=gids)
         t_roll = time.time() - t0
+        mem_roll = torch.cuda.max_memory_allocated() / 2 ** 30 if cuda else 0.0
+        if cuda:
+            torch.cuda.empty_cache()
+            torch.cuda.reset_peak_memory_stats()
         self.episodes_seen += len(eps)
         advs, keep, gstats = group_advantages([e.reward for e in eps], gids, eps=cfg.adv_eps, std=cfg.adv_std,
                                               drop_zero_var=cfg.drop_zero_var_groups)
@@ -209,7 +217,9 @@ class GRPOTrainer(Trainer):
             "action_tokens": sum(len(t.action_ids) for e, _ in kept for t in e.turns),
             "rollout_s": t_roll, "update_s": t_upd, "step_s": time.time() - t0,
             "elapsed_h": (time.time() - self.t_start) / 3600,
-            "gpu_mem_peak_gb": (torch.cuda.max_memory_allocated() / 2 ** 30) if torch.cuda.is_available() else 0.0,
+            "gpu_mem_peak_gb": max(mem_roll, (torch.cuda.max_memory_allocated() / 2 ** 30) if cuda else 0.0),
+            "gpu_mem_rollout_gb": mem_roll,
+            "gpu_mem_update_gb": (torch.cuda.max_memory_allocated() / 2 ** 30) if cuda else 0.0,
         }
         if cfg.keep_rollouts:
             with open(self.out_dir / "rollouts.jsonl", "a", encoding="utf-8") as f:

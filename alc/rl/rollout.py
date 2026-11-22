@@ -61,7 +61,8 @@ def rollout_gen_config(env: Any, *, temperature: float, top_p: float = 1.0, top_
 def collect_episodes(engine: Any, pool: EnvPool, instances: Sequence[Instance], *, group_ids: Optional[Sequence[str]] = None,
                      reward_fn: Any = None, temperature: float = 1.0, top_p: float = 1.0, top_k: int = 0,
                      greedy: bool = False, depth: Optional[int] = None, batch_size: int = 32, batched: bool = True,
-                     max_turns: Optional[int] = None, max_new_tokens: Optional[int] = None) -> List[Episode]:
+                     max_turns: Optional[int] = None, max_new_tokens: Optional[int] = None,
+                     max_batch_tokens: Optional[int] = None) -> List[Episode]:
     """Run one full episode per instance. ``group_ids[j]`` tags GRPO groups."""
     envs = pool.get(len(instances))
     eps: List[Episode] = []
@@ -83,7 +84,8 @@ def collect_episodes(engine: Any, pool: EnvPool, instances: Sequence[Instance], 
     t0 = time.perf_counter()
     while alive:
         ctxs = [envs[j].context() for j in alive]
-        outs = sample_actions(engine, ctxs, gen, depth=depth, batch_size=batch_size, batched=batched)
+        outs = sample_actions(engine, ctxs, gen, depth=depth, batch_size=batch_size, batched=batched,
+                              max_batch_tokens=max_batch_tokens)
         still = []
         for j, ctx, o in zip(alive, ctxs, outs):
             obs, r, done, info = envs[j].step(o.text)

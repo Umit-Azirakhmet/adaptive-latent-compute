@@ -71,8 +71,15 @@ def main() -> None:
              *(["--force"] if args.force else [])])
     if not args.skip_b:
         states = Path(args.states)
-        if not states.exists():
-            states = out / "eval_b_states.jsonl"
+        if args.limit:  # quick checks: a throw-away limited state set, never the frozen file
+            states = out / f"eval_b_states_{args.split}_limit{args.limit}.jsonl"
+            if not states.exists():
+                run([sys.executable, RQ1 / "run_eval_b.py", "--build-states", "--split", args.split,
+                     "--limit", args.limit, "--out", out, "--states", states])
+        elif not states.exists():
+            # build the full state set (no --limit) at RQ1's path so every study scores the same states
+            run([sys.executable, RQ1 / "run_eval_b.py", "--build-states", "--split", args.split,
+                 "--out", states.parent, "--states", states])
         run([sys.executable, RQ1 / "run_eval_b.py", *common, "--env", args.env, "--states", states])
 
 

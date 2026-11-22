@@ -112,17 +112,37 @@ def _json_default(o: Any) -> Any:
     return str(o)
 
 
+_MAX_INT_DIGITS = 4000  # Python refuses str()/json of ints > 4300 digits (sys.int_info)
+
+
+def _safe_int(v: int) -> Any:
+    """Huge ints (e.g. a sampled factorial(10**5)) become a short placeholder for display."""
+    if v.bit_length() > _MAX_INT_DIGITS * 3.32:  # > ~4000 decimal digits
+        digits = int(v.bit_length() * 0.30103) + 1
+        return f"<int with ~{digits} digits>"
+    return v
+
+
 def _sanitize_keys(obj: Any) -> Any:
-    """Stringify non-JSON-safe dict keys (some executable tools return tuple keys)."""
+    """Make tool feedback printable: stringify non-JSON-safe dict keys (some executable
+    tools return tuple keys) and replace ints too large to print (see :func:`_safe_int`)."""
+    if isinstance(obj, int) and not isinstance(obj, bool):
+        return _safe_int(obj)
     if isinstance(obj, dict):
         out = {}
         for k, v in obj.items():
-            key = k if isinstance(k, (str, int, float, bool)) or k is None else str(k)
+            key = k if isinstance(k, (str, float, bool)) or k is None else (
+                _safe_int(k) if isinstance(k, int) else str(_sanitize_keys(k)))
             out[key] = _sanitize_keys(v)
         return out
     if isinstance(obj, (list, tuple)):
         return [_sanitize_keys(x) for x in obj]
     return obj
+
+
+def sanitize_feedback(obj: Any) -> Any:
+    """Public alias: printable/JSON-safe copy of tool feedback (values untouched otherwise)."""
+    return _sanitize_keys(obj)
 
 
 def _dumps(obj: Any) -> str:

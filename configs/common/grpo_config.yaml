@@ -38,6 +38,7 @@ max_turns: null            # env default (01 §3): Sokoban 10/15/20, NESTful gol
 max_new_tokens: null       # env default (01 §4.2): Sokoban 16, NESTful 128
 batched_generation: auto
 rollout_batch_size: 64
+rollout_batch_tokens: 65536   # bounds the KV cache per generate() (memory only; same samples)
 micro_batch_tokens: 12288
 micro_batch_size: 16
 

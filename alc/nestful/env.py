@@ -15,7 +15,7 @@ from typing import Any, Dict, Optional, Union
 from alc.checker.nestful import NestfulChecker, NestfulState
 from alc.interfaces.policy import Context, GenerationConfig
 from alc.nestful.format_utils import parse_interactive_object
-from alc.nestful.interactive import build_interactive_messages
+from alc.nestful.interactive import build_interactive_messages, sanitize_feedback
 from alc.nestful.official_eval import NestfulSample
 from alc.nestful.replay import difficulty_bucket, max_turns_for
 
@@ -76,10 +76,11 @@ class NestfulInteractiveTask:
         self.turn += 1
         self.success = s["success"]
         self.done = s["done"] or self.turn >= self.max_turns
+        feedback = sanitize_feedback(s["feedback"])  # printable (huge ints -> placeholder)
         info: Dict[str, Any] = {
             "valid": s["valid"], "success": s["success"], "turn_type": s["turn_type"], "correct": s["correct"],
-            "kind": s["kind"], "feedback": s["feedback"], "expected": s["expected"], "action": action,
+            "kind": s["kind"], "feedback": feedback, "expected": s["expected"], "action": action,
             "difficulty": self.difficulty, "metric_family": METRIC_FAMILY,
         }
-        obs = str(s["feedback"])
+        obs = str(feedback)
         return obs, float(s["reward"]), self.done, info
