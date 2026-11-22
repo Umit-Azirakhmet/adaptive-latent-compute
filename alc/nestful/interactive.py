@@ -131,12 +131,22 @@ def _sanitize_keys(obj: Any) -> Any:
     if isinstance(obj, dict):
         out = {}
         for k, v in obj.items():
-            key = k if isinstance(k, (str, float, bool)) or k is None else (
-                _safe_int(k) if isinstance(k, int) else str(_sanitize_keys(k)))
+            if isinstance(k, int) and not isinstance(k, bool):
+                key = _safe_int(k)
+            elif isinstance(k, (str, float, bool)) or k is None:
+                key = k
+            else:  # unchanged format, e.g. "(1, 2)" for tuple keys; placeholder only if unprintable
+                try:
+                    key = str(k)
+                except ValueError:
+                    key = str(_sanitize_keys(list(k)) if isinstance(k, (tuple, frozenset)) else "<unprintable key>")
             out[key] = _sanitize_keys(v)
         return out
     if isinstance(obj, (list, tuple)):
         return [_sanitize_keys(x) for x in obj]
+    if isinstance(obj, (set, frozenset)) and any(
+            isinstance(x, int) and not isinstance(x, bool) and _safe_int(x) is not x for x in obj):
+        return sorted((_sanitize_keys(x) for x in obj), key=repr)
     return obj
 
 

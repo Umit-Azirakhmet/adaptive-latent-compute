@@ -55,8 +55,29 @@ cd experiments/rq2_1_qwen_grpo/report && latexmk -pdf main.tex && cp main.pdf rq
 | `results/` | `train_curves.csv`, `stability_summary.csv`, `compute_used.csv`, `test_summary.csv`, `eval/` |
 | `report/figures`, `report/tables` | generated only by `analysis/` |
 
+## Verified (2026-11-22, A100, `ALC_GPU_MEM_GB=24` cap to emulate the 3090)
+One full-size step per config (G=8), `--smoke --set tasks_per_step=… group_size=8`:
+
+| Config | Episodes | Step time | Peak memory (rollout / update) |
+|---|---|---|---|
+| `pilot_sokoban_easy` (B=8) | 64 | 45 s | 10.1 GB |
+| `grpo_sokoban` (B=16) | 128 | 96 s | 14.7 / 7.0 GB |
+| `grpo_nestful` (B=16) | 128 | 167 s | 15.7 / 8.3 GB |
+| Ouro (`ouro_sft`, d=4, B=2, G=4) | 8 | 45 s | 3.6 / 9.3 GB |
+
+Also verified: resume reproduces the uninterrupted step exactly (logs not duplicated); checkpoints
+reload through RQ1 Eval A and Eval B; Ouro `per_loop` scoring matches `OuroEngine.logprobs` and each
+loop's loss reaches the shared LoRA. Rough budget: Sokoban 200 steps ≈ 5–6 h, NESTful ≈ 9–10 h (A100; the 3090 is slower).
+
+Memory knobs if a 3090 run OOMs (they don't change the update): `rollout_batch_tokens`, `rollout_batch_size`,
+`micro_batch_tokens`, `micro_batch_size`.
+
 ## Status
 - [x] Trainer + pluggable loss (`alc/rl/`), unit tests (`tests/test_rl.py`)
-- [x] Smoke runs, 2026-11-22 (A100): Sokoban and NESTful, 1 step each; checkpoint reload through the RQ1 Eval A harness
+- [x] Full-size single steps on every config; Ouro smoke step; resume; Eval A/B reload
 - [ ] Pilot G2 → freeze `configs/common/grpo_config.yaml` → registry `grpo_config: ready` → tell Akash
 - [ ] Full Sokoban / NESTful runs, test eval, report
+
+## Known follow-ups
+- `alc/rl/scoring.py` / `generation.py` re-implement parts of `HFPolicyEngine.logprobs_batch` /
+  `_build_generate_kwargs` (needed for batching + exact action cuts); keep them in sync if those change.

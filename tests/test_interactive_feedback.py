@@ -34,3 +34,12 @@ def test_huge_int_feedback_is_printable():
     out = sanitize_feedback(fb)
     assert str(out) and json.loads(_dumps(fb))["result"]["output_0"].startswith("<int with ~6001 digits")
     assert sanitize_feedback({"x": 12345}) == {"x": 12345}  # normal ints untouched
+
+
+def test_sanitize_keeps_tuple_key_format_and_handles_sets():
+    from alc.nestful.interactive import _dumps, sanitize_feedback
+
+    assert sanitize_feedback({(1, 2): 3}) == {"(1, 2)": 3}
+    assert str(sanitize_feedback({"r": {10 ** 6000, 1}}))  # huge int inside a set
+    assert sanitize_feedback({"r": {1, 2}}) == {"r": {1, 2}}  # normal sets untouched
+    assert _dumps({(1, 2): 3}) == '{"(1, 2)": 3}'

@@ -6,7 +6,7 @@
     # full runs
     python experiments/rq2_1_qwen_grpo/scripts/run_grpo.py --config experiments/rq2_1_qwen_grpo/configs/grpo_sokoban.yaml
     python experiments/rq2_1_qwen_grpo/scripts/run_grpo.py --config experiments/rq2_1_qwen_grpo/configs/grpo_nestful.yaml --seed 1
-    # smoke test: 1 step, tiny batch, no checkpoint kept
+    # smoke test: 1 step, tiny batch; run id gets _smoke (final adapter still saved, for reload checks)
     python experiments/rq2_1_qwen_grpo/scripts/run_grpo.py --config .../pilot_sokoban_easy.yaml --smoke
     # resume
     python .../run_grpo.py --config ... --resume outputs/checkpoints/<run_id>_steps/step_0050

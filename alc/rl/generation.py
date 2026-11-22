@@ -109,14 +109,18 @@ class BatchJsonComplete:
         self.prompt_len = int(prompt_len)
         self.prefills = list(prefills)
         self.opener = opener
+        self._done: set = set()
 
     def __call__(self, input_ids: torch.LongTensor, scores: Any, **kwargs: Any) -> torch.BoolTensor:
         done = torch.zeros(input_ids.shape[0], dtype=torch.bool, device=input_ids.device)
         if input_ids.shape[-1] <= self.prompt_len:
             return done
         for i in range(input_ids.shape[0]):
-            txt = self.prefills[i] + self.tokenizer.decode(input_ids[i, self.prompt_len:], skip_special_tokens=True)
-            done[i] = find_first_top_level(txt, self.opener) is not None
+            if i not in self._done:  # a closed object stays closed: never re-decode finished rows
+                txt = self.prefills[i] + self.tokenizer.decode(input_ids[i, self.prompt_len:], skip_special_tokens=True)
+                if find_first_top_level(txt, self.opener) is not None:
+                    self._done.add(i)
+            done[i] = i in self._done
         return done
 
 
@@ -218,7 +222,9 @@ def sample_actions(engine: Any, contexts: Sequence[ContextLike], gen: Generation
 
 
 def _sample_one(engine: Any, context: ContextLike, gen: GenerationConfig, depth: Optional[int]) -> SampledAction:
-    extra = {"top_k": int(gen.top_k or 0)} if gen.do_sample else {}
+    # use_cache=True: the RL policy sets config.use_cache=False (gradient checkpointing),
+    # which would otherwise make every generated token re-encode the whole prompt.
+    extra = {"use_cache": True, **({"top_k": int(gen.top_k or 0)} if gen.do_sample else {})}
     with _extra_generate_kwargs(engine, extra):
         res = engine.generate(as_context(context), gen, depth=depth)
     p = engine.encode_prompt(context)

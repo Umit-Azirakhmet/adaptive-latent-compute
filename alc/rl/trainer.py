@@ -198,9 +198,10 @@ class GRPOTrainer(Trainer):
         self.episodes_seen += len(eps)
         advs, keep, gstats = group_advantages([e.reward for e in eps], gids, eps=cfg.adv_eps, std=cfg.adv_std,
                                               drop_zero_var=cfg.drop_zero_var_groups)
-        kept = [(e, a) for e, a, k in zip(eps, advs, keep) if k]
-        for e, _ in kept:  # can't score empty actions (instant EOS): drop those turns
-            e.turns = [t for t in e.turns if t.action_ids]
+        # Empty actions (instant EOS) can't be scored: the update uses shallow copies without
+        # them, while logging below still sees every turn that was played.
+        kept = [(Episode(e.instance_id, [t for t in e.turns if t.action_ids], e.reward, e.success, e.group_id,
+                         e.reward_components, e.meta), a) for e, a, k in zip(eps, advs, keep) if k]
         kept = [(e, a) for e, a in kept if e.turns]
         t1 = time.time()
         upd: Dict[str, float] = {}
@@ -262,12 +263,19 @@ class GRPOTrainer(Trainer):
         torch.set_rng_state(st["torch_rng"])
         if st.get("cuda_rng") is not None and torch.cuda.is_available():
             torch.cuda.set_rng_state_all(st["cuda_rng"])
+        for name in ("train_log.jsonl", "val_log.jsonl", "rollouts.jsonl"):  # drop rows past the checkpoint
+            f = self.out_dir / name
+            if f.exists():
+                rows = [l for l in f.read_text().splitlines() if l.strip()]
+                keep = [l for l in rows if int(json.loads(l).get("step") or 0) <= self.step]
+                f.write_text("".join(l + "\n" for l in keep))
         print(f"resumed from {ckpt_dir} at step {self.step}", flush=True)
 
     def train(self) -> Dict[str, Any]:
         cfg = self.cfg
-        torch.manual_seed(cfg.seed)
-        random.seed(cfg.seed)
+        if self.step == 0:  # a resumed run keeps the RNG state restored by resume()
+            torch.manual_seed(cfg.seed)
+            random.seed(cfg.seed)
         (self.out_dir / "config.json").write_text(json.dumps(cfg.to_dict(), indent=2, default=str))
         val_hist: List[Dict[str, Any]] = []
         if cfg.val_at_start and self.step == 0 and cfg.val_every:

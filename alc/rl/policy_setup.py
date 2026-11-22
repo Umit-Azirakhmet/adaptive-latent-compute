@@ -119,6 +119,8 @@ def load_rl_weights(engine: Any, ckpt_dir: Path) -> None:
 
     sd = load_file(str(Path(ckpt_dir) / "adapter_model.safetensors"))
     res = set_peft_model_state_dict(engine.model, sd)
-    missing = [k for k in getattr(res, "unexpected_keys", [])]
-    if missing:
-        raise RuntimeError(f"unexpected keys when loading {ckpt_dir}: {missing[:5]}")
+    unexpected = list(getattr(res, "unexpected_keys", []))
+    missing = [k for k in getattr(res, "missing_keys", []) if "lora_" in k]
+    if unexpected or missing:
+        raise RuntimeError(f"adapter at {ckpt_dir} does not match the policy (LoRA config changed?): "
+                           f"unexpected={unexpected[:5]} missing={missing[:5]}")
