@@ -10,7 +10,7 @@ Override order (later wins):
 
 1. ``configs/common/paths.yaml`` or the YAML named by ``$ALC_PATHS``;
 2. env vars ``ALC_MODEL_ROOT``, ``ALC_OUTPUTS``, ``ALC_DEVICE``, ``ALC_ADAPTERS``,
-   ``ALC_OURO_PATH``, ``ALC_QWEN_PATH``.
+   ``ALC_OURO_PATH``, ``ALC_QWEN_PATH`` (and ``ALC_RL_CKPT_ROOT``, see :func:`rl_checkpoint_root`).
 
 If ``ALC_MODEL_ROOT`` is set, paths in the file that live under the file's ``model_root``
 are re-rooted under the new root. Relative ``base_models`` / ``adapters`` entries resolve
@@ -109,6 +109,28 @@ def load_paths(
         config_file=cfg_path,
         revisions=read_revisions(model_root),
     )
+
+
+def rl_checkpoint_root(
+    cfg_value: Optional[Union[str, Path]] = None,
+    paths: Optional["Paths"] = None,
+    env: Optional[Mapping[str, str]] = None,
+) -> Path:
+    """Where RL runs save adapters (``<root>/<run_id>`` final, ``<root>/<run_id>_steps/step_XXXX``).
+
+    ``$ALC_RL_CKPT_ROOT`` (absolute, or relative to the repo root) > the run config's
+    ``ckpt_root`` (absolute, or relative to ``<adapters>``, so ``load_policy("<ckpt_root>/<run_id>")``
+    works by name) > ``<outputs>/checkpoints``.
+    """
+    env = os.environ if env is None else env
+    p = paths or get_paths()
+    if env.get("ALC_RL_CKPT_ROOT"):
+        root = Path(env["ALC_RL_CKPT_ROOT"]).expanduser()
+        return root if root.is_absolute() else REPO_ROOT / root
+    if cfg_value:
+        root = Path(cfg_value).expanduser()
+        return root if root.is_absolute() else p.adapters / root
+    return p.outputs / "checkpoints"
 
 
 _CACHED: Optional[Paths] = None

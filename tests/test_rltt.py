@@ -190,3 +190,19 @@ def test_trainer_stores_per_loop_old_logprobs_for_multi_update(eng):
     # ratio 1 at the stored olds -> same loss as on-policy
     l_old, _, m = _run(eng, tr.loss_fn, [Episode("e", [t]) for t in turns], [1.0] * len(turns))
     assert m["abs_ratio_dev_max"] < 1e-5
+
+
+def test_rq22_configs_use_the_agreed_weights_and_only_differ_in_the_loss():
+    from alc.rl.config import load_config
+
+    d = "experiments/rq2_2_ouro_grpo_rltt/configs/"
+    kinds = {"rltt_sokoban": "exit_pdf", "rltt_nestful": "exit_pdf", "rltt_uniform_sokoban": "uniform",
+             "rltt_linear_w_sokoban": "linear"}
+    ids = set()
+    for name, kind in kinds.items():
+        cfg = load_config(f"{d}{name}.yaml")
+        assert cfg.loss == "rltt" and cfg.loss_kwargs == {"weights": kind}
+        ids.add(cfg.run_id)
+        a, b = cfg.to_dict(), load_config(f"{d}grpo_{cfg.env}.yaml").to_dict()
+        assert {k for k in a if a[k] != b[k]} <= {"loss", "loss_kwargs", "run_id", "notes"}, name
+    assert len(ids) == 4

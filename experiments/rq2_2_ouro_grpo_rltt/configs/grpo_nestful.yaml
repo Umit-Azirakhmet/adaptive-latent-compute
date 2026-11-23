@@ -5,3 +5,6 @@ init_policy: ouro_sft
 depth: 4
 loss: grpo
 grad_probe_every: 5   # diagnostics only: per-loop grad norms (RLTT; no-op for GRPO)
+ckpt_root: rl          # <adapters>/rl/<run_id>; override with ALC_RL_CKPT_ROOT
+batched_generation: true   # validated vs sequential (DECISIONS D9); same for every RQ2.2 run
+rollout_batch_tokens: 32768   # memory only: Ouro KV cache is 4 loops x 24 layers

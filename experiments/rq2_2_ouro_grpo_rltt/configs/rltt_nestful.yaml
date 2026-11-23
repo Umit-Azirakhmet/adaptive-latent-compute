@@ -4,5 +4,8 @@ run_id: rq22_ouro_rltt_nestful_curriculum_s0
 init_policy: ouro_sft
 depth: 4
 loss: rltt
-loss_kwargs: {weights: uniform}
+loss_kwargs: {weights: exit_pdf}   # paper main setting (DECISIONS D1)
 grad_probe_every: 5   # diagnostics only: per-loop grad norms (RLTT; no-op for GRPO)
+ckpt_root: rl          # <adapters>/rl/<run_id>; override with ALC_RL_CKPT_ROOT
+batched_generation: true   # validated vs sequential (DECISIONS D9); same for every RQ2.2 run
+rollout_batch_tokens: 32768   # memory only: Ouro KV cache is 4 loops x 24 layers

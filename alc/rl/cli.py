@@ -6,7 +6,8 @@
 ``--smoke``: 1 step, B=2, G=4, 4 val instances per difficulty, run id + ``_smoke`` (explicit
 ``--set`` values win; the final adapter is still saved for reload checks).
 ``ALC_GPU_MEM_GB=24`` caps GPU memory to emulate an RTX 3090 on a bigger card.
-Raw logs → ``<outputs>/<study>/<run_id>/``; checkpoints → ``<outputs>/checkpoints/``.
+Raw logs → ``<outputs>/<study>/<run_id>/``; checkpoints → ``ALC_RL_CKPT_ROOT`` > config
+``ckpt_root`` (relative = under ``<adapters>``) > ``<outputs>/checkpoints/``.
 """
 
 from __future__ import annotations
@@ -20,7 +21,7 @@ import json  # noqa: E402
 import re  # noqa: E402
 from pathlib import Path  # noqa: E402
 
-from alc.paths import get_paths  # noqa: E402
+from alc.paths import get_paths, rl_checkpoint_root  # noqa: E402
 from alc.rl.config import load_config  # noqa: E402
 from alc.rl.policy_setup import build_rl_policy  # noqa: E402
 from alc.rl.trainer import GRPOTrainer  # noqa: E402
@@ -66,7 +67,8 @@ def main(argv=None) -> None:
             raise SystemExit(f"{out_dir} exists; pass --resume <ckpt> or delete it")
         for f in out_dir.iterdir():
             f.unlink()
-    print(json.dumps({"run_id": cfg.run_id, "env": cfg.env, "steps": cfg.steps, "B": cfg.tasks_per_step,
+    ckpt_root = rl_checkpoint_root(cfg.ckpt_root, p)
+    print(json.dumps({"run_id": cfg.run_id, "ckpt_root": str(ckpt_root), "env": cfg.env, "steps": cfg.steps, "B": cfg.tasks_per_step,
                       "G": cfg.group_size, "rollout_budget": cfg.rollout_budget, "out": str(out_dir)}), flush=True)
 
     cap = os.environ.get("ALC_GPU_MEM_GB")  # e.g. 24: emulate an RTX 3090 on a bigger GPU
@@ -84,7 +86,7 @@ def main(argv=None) -> None:
         import wandb
 
         wb = wandb.init(project=cfg.wandb.get("project", "alc"), name=cfg.run_id, config=cfg.to_dict())
-    trainer = GRPOTrainer(policy, cfg, out_dir=out_dir, ckpt_root=p.outputs / "checkpoints", logger=wb)
+    trainer = GRPOTrainer(policy, cfg, out_dir=out_dir, ckpt_root=ckpt_root, logger=wb)
     if args.resume:
         trainer.resume(Path(args.resume))
     summary = trainer.train()

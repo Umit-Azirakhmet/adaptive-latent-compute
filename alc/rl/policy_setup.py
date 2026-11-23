@@ -17,7 +17,9 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import os
 import random
+import stat
 from pathlib import Path
 from typing import Any, Dict, Optional
 
@@ -97,9 +99,40 @@ def card_for(engine: Any, cfg: GRPOConfig, *, step: int, extra: Optional[Dict[st
     return card
 
 
+def make_group_readable(path: Path) -> None:
+    """``chmod -R g+rX``: group read everywhere, group execute on directories (and on files
+    that are already executable). Entries we may not chmod (other owners) are skipped."""
+    path = Path(path)
+    for f in [path, *path.rglob("*")]:
+        if f.is_symlink():
+            continue
+        try:
+            mode = stat.S_IMODE(f.stat().st_mode)
+            add = stat.S_IRGRP
+            if f.is_dir() or mode & (stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH):
+                add |= stat.S_IXGRP
+            os.chmod(f, mode | add)
+        except PermissionError:
+            pass
+
+
+def check_not_protected(out_dir: Path) -> None:
+    """Never write an RL checkpoint into (or above) the shared, read-only SFT adapters."""
+    from alc.paths import get_paths
+
+    out = Path(out_dir).resolve()
+    adapters = get_paths().adapters.resolve()
+    for name in ("ouro_sft", "qwen_sft"):
+        sft = adapters / name
+        if out == adapters or out == sft or sft in out.parents:
+            raise ValueError(f"refusing to write an RL checkpoint to {out} (protected SFT adapters)")
+
+
 def save_checkpoint(engine: Any, out_dir: Path, cfg: GRPOConfig, *, step: int, optimizer: Any = None,
                     extra_card: Optional[Dict[str, Any]] = None, trainer_state: Optional[Dict[str, Any]] = None) -> Path:
     out_dir = Path(out_dir)
+    check_not_protected(out_dir)
+    new_parents = [d for d in out_dir.parents if not d.exists()]
     out_dir.mkdir(parents=True, exist_ok=True)
     engine.model.save_pretrained(str(out_dir))
     (out_dir / "ALC_CARD.json").write_text(json.dumps(card_for(engine, cfg, step=step, extra=extra_card), indent=2,
@@ -109,6 +142,9 @@ def save_checkpoint(engine: Any, out_dir: Path, cfg: GRPOConfig, *, step: int, o
                     "torch_rng": torch.get_rng_state(),
                     "cuda_rng": torch.cuda.get_rng_state_all() if torch.cuda.is_available() else None,
                     **(trainer_state or {})}, out_dir / "trainer_state.pt")
+    make_group_readable(out_dir)
+    for d in new_parents:  # parents this save created (e.g. <root>, <run_id>_steps)
+        os.chmod(d, stat.S_IMODE(d.stat().st_mode) | stat.S_IRGRP | stat.S_IXGRP)
     return out_dir
 
 

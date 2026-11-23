@@ -14,8 +14,8 @@ Per step::
 Outputs (``<outputs>/<study>/<run_id>/``): ``train_log.jsonl`` (one row per step),
 ``val_log.jsonl`` (greedy validation every ``val_every`` steps, step 0 = SFT baseline),
 ``rollouts.jsonl`` (every training episode, compact), ``config.json``, ``summary.json``.
-Checkpoints: ``<outputs>/checkpoints/<run_id>_steps/step_XXXX`` and the final adapter at
-``<outputs>/checkpoints/<run_id>`` (loadable with ``load_policy``).
+Checkpoints: ``<ckpt_root>/<run_id>_steps/step_XXXX`` and the final adapter at
+``<ckpt_root>/<run_id>`` (loadable with ``load_policy``; root: ``alc.paths.rl_checkpoint_root``).
 """
 
 from __future__ import annotations
@@ -188,7 +188,7 @@ class GRPOTrainer(Trainer):
         gnorms: List[float] = []
         rng = random.Random(f"minibatch-{cfg.seed}-{self.step}")
         probe: Dict[str, float] = {}
-        do_probe = self._probe_due()  # first micro-batch of the step only
+        do_probe = self._probe_due()  # one random micro-batch of the first minibatch
         for _epoch in range(cfg.ppo_epochs):
             order = list(range(len(eps)))
             rng.shuffle(order)
@@ -202,12 +202,16 @@ class GRPOTrainer(Trainer):
                 self.policy.model.train()
                 self.opt.zero_grad(set_to_none=True)
                 lengths = [len(t.prompt_ids) + len(t.action_ids) for _, _, t in items]
-                for mb in micro_batches(lengths, cfg.micro_batch_tokens, cfg.micro_batch_size):
+                mbs = micro_batches(lengths, cfg.micro_batch_tokens, cfg.micro_batch_size)
+                # micro_batches sorts by length, so always probing mbs[0] would only ever see the shortest
+                # turns: probe a random one (own RNG, so the update's RNG stream is untouched)
+                probe_i = random.Random(f"probe-{cfg.seed}-{self.step}").randrange(len(mbs)) if do_probe else -1
+                for mb_i, mb in enumerate(mbs):
                     shards = [Episode(instance_id=items[i][0].instance_id, turns=[items[i][2]],
                                       reward=items[i][0].reward, group_id=items[i][0].group_id) for i in mb]
                     batch = RolloutBatch(shards, advantages=[items[i][1] for i in mb],
                                          meta={"token_normalizer": n_tok})
-                    probing, do_probe = do_probe, False
+                    probing = mb_i == probe_i
                     if probing:
                         self.loss_fn.capture_loop_terms = True
                     try:
@@ -223,6 +227,7 @@ class GRPOTrainer(Trainer):
                     loss.backward()
                     for key, v in m.items():
                         agg[key] = max(agg.get(key, 0.0), v) if key.endswith("_max") else agg.get(key, 0.0) + v
+                do_probe = False  # at most one micro-batch per step
                 gnorms.append(float(torch.nn.utils.clip_grad_norm_(self.params, cfg.grad_clip)))
                 for g in self.opt.param_groups:
                     g["lr"] = lr_at(self.step, cfg)

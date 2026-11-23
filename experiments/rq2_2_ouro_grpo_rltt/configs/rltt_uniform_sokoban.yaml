@@ -1,0 +1,12 @@
+# Ablation: uniform w_k = 1/4 (spec fallback; the main RLTT runs use the paper's exit-PDF weights, DECISIONS D1)
+base: configs/common/grpo_sokoban.yaml
+study: rq2_2_ouro_grpo_rltt
+run_id: rq22_ouro_rlttuniform_sokoban_curriculum_s0
+init_policy: ouro_sft
+depth: 4
+loss: rltt
+loss_kwargs: {weights: uniform}
+grad_probe_every: 5   # diagnostics only: per-loop grad norms (RLTT; no-op for GRPO)
+ckpt_root: rl          # <adapters>/rl/<run_id>; override with ALC_RL_CKPT_ROOT
+batched_generation: true   # validated vs sequential (DECISIONS D9); same for every RQ2.2 run
+rollout_batch_tokens: 32768   # memory only: Ouro KV cache is 4 loops x 24 layers

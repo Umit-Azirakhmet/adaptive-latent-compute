@@ -13,8 +13,8 @@
   the clipped objective's gradient equals the paper's REINFORCE gradient
   ``−A Σ_k w_k ∇log π_k`` (see report/DECISIONS.md, D2).
 * Weights (``loss_kwargs.weights``), all normalised to Σ_k w_k = 1:
-  ``uniform`` (1/d, RQ2.2 main), ``linear`` (∝ k, ablation), ``exit_pdf`` (the paper's main
-  setting: Ouro's frozen exit-gate PDF at each token position, detached), or an explicit list.
+  ``exit_pdf`` (default, RQ2.2 main = the paper's main setting: Ouro's frozen exit-gate PDF at each
+  token position, detached), ``uniform`` (1/d, ablation), ``linear`` (∝ k, ablation), or an explicit list.
   With ``[0, …, 0, 1]`` RLTT is exactly GRPO (unit-tested).
 
 Metrics (sums + ``n_tokens``; the trainer divides by tokens and logs ``update/<name>``):
@@ -65,7 +65,7 @@ class RLTTLoss:
 
     def __init__(self, clip_eps: float = 0.2, kl_beta: float = 0.02, kl_estimator: str = "k3",
                  temperature: float = 1.0, depth: Optional[int] = 4,
-                 weights: Union[str, Sequence[float]] = "uniform") -> None:
+                 weights: Union[str, Sequence[float]] = "exit_pdf") -> None:
         if depth is None:
             raise ValueError("RLTT needs a looped policy (depth is None: dense model?)")
         self.clip_eps, self.kl_beta, self.kl_estimator = clip_eps, kl_beta, kl_estimator

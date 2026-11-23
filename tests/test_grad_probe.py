@@ -99,6 +99,16 @@ def test_one_hot_final_loop_puts_all_gradient_on_loop_4_and_grpo_has_no_probe():
     assert "gradnorm_loop1" not in tr._update(_episodes(), [1.0, -0.5, 0.25])
 
 
+def test_probe_samples_micro_batches_of_all_lengths():
+    """Not always the shortest one (micro_batches sorts by length)."""
+    seen = set()
+    for step in range(0, 12):
+        tr = _trainer(tiny_ouro_engine(depth=D), probe_every=1)
+        tr.step = step
+        seen.add(tr._update(_episodes(), [1.0, -0.5, 0.25])["probe_tokens"])
+    assert len(seen) > 1
+
+
 def test_probe_schedule():
     tr = _trainer(tiny_ouro_engine(depth=D), probe_every=5)
     due = []
