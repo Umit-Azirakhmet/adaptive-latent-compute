@@ -149,7 +149,7 @@ class GRPOTrainer(Trainer):
         every = int(getattr(self.cfg, "grad_probe_every", 0) or 0)
         return bool(every) and hasattr(self.loss_fn, "capture_loop_terms") and self.step % every == 0
 
-    def _grad_probe(self, n_tok_step: int, n_tok_mb: int) -> Dict[str, float]:
+    def _grad_probe(self, n_tok_step: int, n_tok_mb: int, mb_metrics: Optional[Dict[str, float]] = None) -> Dict[str, float]:
         """Per-loop gradient norms of the loss's captured loop terms (RLTT, spec §7).
 
         Differentiates each weighted loop term (and the KL term) separately w.r.t. the LoRA
@@ -157,6 +157,8 @@ class GRPOTrainer(Trainer):
         update itself is unchanged. Norms are rescaled to a per-token mean over this
         micro-batch (× n_tok_step / n_tok_mb) so they are comparable across steps.
         ``gradcos_loop{k}``: cosine between loop k's gradient and the summed policy gradient.
+        ``weight_probe_loop{k}``: mean loop weight over the probed micro-batch's own tokens (``mb_metrics``), the
+        population the gradient shares refer to (``weight_loop{k}`` averages the whole step).
         """
         terms = list(getattr(self.loss_fn, "loop_terms", []) or [])
         kl = getattr(self.loss_fn, "kl_term", None)
@@ -180,6 +182,10 @@ class GRPOTrainer(Trainer):
         if kl is not None:
             out["gradnorm_kl_probe"] = float(flat[-1].norm())
         out["probe_tokens"] = float(n_tok_mb)
+        for k in range(1, len(terms) + 1):
+            w = (mb_metrics or {}).get(f"weight_loop{k}_sum")
+            if w is not None and n_tok_mb:
+                out[f"weight_probe_loop{k}"] = w / n_tok_mb
         return out
 
     def _update(self, eps: List[Episode], advs: List[float]) -> Dict[str, float]:
@@ -218,7 +224,7 @@ class GRPOTrainer(Trainer):
                         loss, m = self.loss_fn(self.policy, batch)
                         if probing:
                             t_p = time.time()
-                            probe = self._grad_probe(n_tok, int(m.get("n_tokens", 0)))
+                            probe = self._grad_probe(n_tok, int(m.get("n_tokens", 0)), m)
                             probe["probe_s"] = time.time() - t_p
                     finally:
                         if probing:

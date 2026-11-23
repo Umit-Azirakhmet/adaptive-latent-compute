@@ -1,0 +1,172 @@
+{
+ "assumptions": "RQ2.2 pre-run time estimate from measured smoke / batching numbers (no GPU, no model).\n\nAn **extrapolation**, not a measurement: the smoke steps are 1/16 of a full step. Inputs:\n\n* update cost per token      <- smoke ``train_log.jsonl`` (update_s minus probe_s) / tokens in the kept episodes\n* rollout cost per turn      <- ``batched_generation_check.json`` (bf16, 32k batch tokens)\n* val + readout cost per turn<- smoke ``val_log.jsonl`` (step 0)\n* turns, tokens per episode  <- RQ1's committed Eval A sweep of ouro_sft at d=4 (greedy, test)\n* task mix, val set          <- the run configs and the frozen splits\n\n    python experiments/rq2_2_ouro_grpo_rltt/scripts/estimate_eta.py  # writes results/eta_estimate.json\n",
+ "nestful_train_mix": {
+  "2": 0.3259031514219831,
+  "3": 0.21906225980015373,
+  "4+": 0.4550345887778632
+ },
+ "rltt_overheads": {
+  "update_s_grpo": 14.9876389503479,
+  "update_s_rltt_without_probe": 14.999725580215454,
+  "probe_s": 12.096563816070557,
+  "probe_s_per_token": 0.0034855392064747316
+ },
+ "envs": {
+  "sokoban": {
+   "env": "sokoban",
+   "phases": [
+    {
+     "steps": 60.0,
+     "mix": {
+      "easy": 1.0
+     },
+     "turns_per_episode": 5.57,
+     "tokens_per_episode": 3436.246666666667,
+     "rollout_s": 172.1582355731726,
+     "update_s_keep1": 316.5805465684613,
+     "update_s_keep0.5": 158.29027328423064,
+     "probe_s_avg": 8.5660611538323,
+     "step_s_low": 339.01457001123555,
+     "step_s_high": 497.3048432954662,
+     "step_s_sequential_high": 917.8842552090832
+    },
+    {
+     "steps": 80.0,
+     "mix": {
+      "easy": 0.5,
+      "medium": 0.5
+     },
+     "turns_per_episode": 9.545,
+     "tokens_per_episode": 7959.264999999999,
+     "rollout_s": 295.0180176922679,
+     "update_s_keep1": 733.2850951667876,
+     "update_s_keep0.5": 366.6425475833938,
+     "probe_s_avg": 8.5660611538323,
+     "step_s_low": 670.226626429494,
+     "step_s_high": 1036.869174012888,
+     "step_s_sequential_high": 1757.5927802454687
+    },
+    {
+     "steps": 60.00000000000001,
+     "mix": {
+      "easy": 0.4,
+      "medium": 0.4,
+      "hard": 0.2
+     },
+     "turns_per_episode": 11.428,
+     "tokens_per_episode": 10873.584666666668,
+     "rollout_s": 353.2180100772381,
+     "update_s_keep1": 1001.7806376720451,
+     "update_s_keep0.5": 500.8903188360226,
+     "probe_s_avg": 8.5660611538323,
+     "step_s_low": 862.674390067093,
+     "step_s_high": 1363.5647089031156,
+     "step_s_sequential_high": 2226.4698290734596
+    }
+   ],
+   "val_episodes": 300,
+   "n_val": 9,
+   "val_s_each": 1686.9655429794839,
+   "val_rollout_s_each": 1061.2955648707646,
+   "val_readout_s_each": 625.6699781087193,
+   "val_h_total": 4.21741385744871,
+   "train_h_low": 34.92207436640534,
+   "train_h_high": 54.05602973692943,
+   "train_h_sequential_high": 91.46351874349725,
+   "run_h_low": 39.13948822385405,
+   "run_h_high": 58.27344359437814,
+   "measured": {
+    "s_token": 0.0007197636723982087,
+    "s_turn_batched": 0.24146969756111503,
+    "s_turn_sequential": 0.8313757398546758,
+    "s_val_turn": 0.4433549390222034,
+    "s_val_turn_rollout": 0.27892130482805905,
+    "s_readout_turn": 0.16443363419414436
+   },
+   "episode_stats": {
+    "easy": [
+     5.57,
+     3436.246666666667
+    ],
+    "hard": [
+     18.96,
+     22530.863333333335
+    ],
+    "medium": [
+     13.52,
+     12482.283333333333
+    ]
+   }
+  },
+  "nestful": {
+   "env": "nestful",
+   "phases": [
+    {
+     "steps": 60.0,
+     "mix": {
+      "2": 1.0
+     },
+     "turns_per_episode": 3.28099173553719,
+     "tokens_per_episode": 6125.9504132231405,
+     "rollout_s": 335.58743491156997,
+     "update_s_keep1": 547.8541705478385,
+     "update_s_keep0.5": 273.92708527391926,
+     "probe_s_avg": 8.5660611538323,
+     "step_s_low": 618.0805813393215,
+     "step_s_high": 892.0076666132408,
+     "step_s_sequential_high": 2519.5522702182816
+    },
+    {
+     "steps": 140.0,
+     "mix": {
+      "2": 0.3259031514219831,
+      "3": 0.21906225980015373,
+      "4+": 0.4550345887778632
+     },
+     "turns_per_episode": 5.015225915270529,
+     "tokens_per_episode": 8145.320808681494,
+     "rollout_s": 512.9689240537224,
+     "update_s_keep1": 728.4499015620261,
+     "update_s_keep0.5": 364.22495078101304,
+     "probe_s_avg": 8.5660611538323,
+     "step_s_low": 885.7599359885677,
+     "step_s_high": 1249.984886769581,
+     "step_s_sequential_high": 3737.8009290499404
+    }
+   ],
+   "val_episodes": 186,
+   "n_val": 9,
+   "val_s_each": 1637.6106912428722,
+   "val_rollout_s_each": 1381.422726588405,
+   "val_readout_s_each": 256.1879646544671,
+   "val_h_total": 4.094026728107181,
+   "train_h_low": 44.747562755210765,
+   "train_h_high": 63.477317817926604,
+   "train_h_sequential_high": 187.35146285558017,
+   "run_h_low": 48.84158948331795,
+   "run_h_high": 67.57134454603379,
+   "measured": {
+    "s_token": 0.0006986851702498565,
+    "s_turn_batched": 0.7990805971406637,
+    "s_turn_sequential": 4.674491826600085,
+    "s_val_turn": 1.7590914125795718,
+    "s_val_turn_rollout": 1.4838989928916648,
+    "s_readout_turn": 0.2751924196879069
+   },
+   "episode_stats": {
+    "2": [
+     3.28099173553719,
+     6125.9504132231405
+    ],
+    "3": [
+     4.234567901234568,
+     6316.197530864198
+    ],
+    "4+": [
+     6.633136094674557,
+     10472.201183431951
+    ]
+   }
+  }
+ }
+}

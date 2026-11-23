@@ -61,6 +61,7 @@ def test_probe_does_not_change_the_update_and_decomposes_the_gradient(checkpoint
         assert -1.0 <= o[f"gradcos_loop{k}"] <= 1.0 + 1e-6
     assert sum(o[f"gradfrac_loop{k}"] for k in range(1, D + 1)) == pytest.approx(1.0)
     assert o["probe_tokens"] > 0 and o["probe_s"] >= 0
+    assert [o[f"weight_probe_loop{k}"] for k in range(1, D + 1)] == pytest.approx([0.25] * D)  # uniform weights here
     # triangle inequality: |Σ g_k| ≤ Σ |g_k|
     assert o["gradnorm_pg_probe"] <= sum(o[f"gradnorm_loop{k}"] for k in range(1, D + 1)) + 1e-6
 
