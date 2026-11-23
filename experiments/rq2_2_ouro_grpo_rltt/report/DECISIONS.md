@@ -11,25 +11,22 @@ read only through a summary, so re-check those numbers against the PDF before qu
 
 ---
 
-## D1. RLTT loop weights: uniform (main) + linear (ablation); paper's exit-PDF available as an option
+## D1. RLTT loop weights: exit-PDF is the main setting (decided by Akash, 2026-11-22)
 
-- **Paper:** defines three normalised weightings (Σ_t ω_t = 1): exit-PDF ω_t = p_exit(t|x)
-  from Ouro's learned exit head, progressive ω_t ∝ t^α, and uniform ω_t = 1/T_max.
-  **The paper's main setting is exit-PDF** ("We use exit-probability weighting for RLTT").
-  The appendix ablation (summary, not verbatim) shows small differences between the three
-  (MATH-500 uniform 85.0 / progressive α=1 86.8 / exit 86.0; AIME24 36.7 / 30.0 / 33.3).
-  The paper also says the weights are "deterministic given the total loop count", which
-  contradicts the input-dependent exit PDF. The code's argparse default is `uniform`; its
-  slurm launcher uses `exit_pdf`.
-- **Spec §3.2:** follow the paper; if it isn't fully specified, use uniform as main and w ∝ k as ablation.
-- **Session brief:** uniform main, linear ablation.
-- **Chosen:** keep **uniform (main)** and **linear w_k = k/10 (ablation)**, as the brief says and as the
-  configs already have. Reasons: the paper is internally inconsistent about the exit weights,
-  its own ablation shows no clear winner, and uniform keeps the gate out of the update.
-  `weights: exit_pdf` is implemented and unit-tested (per-token PDF from the frozen exit gate at the
-  position that predicts each action token, same formula as `modeling_ouro.py`, detached) in case
-  you want the paper's main setting as an extra ablation. **Open decision for Akash.**
-- Linear w ∝ k is the paper's "progressive" with α = 1.
+- **Paper:** three normalised weightings (sum_t w_t = 1): exit-PDF w_t = p_exit(t|x) from Ouro's learned exit head,
+  progressive w_t ~ t^alpha, uniform 1/T_max. **Its main setting is exit-PDF** ("We use exit-probability weighting for
+  RLTT"). The appendix ablation (read through a summary, re-check before quoting) shows small differences.
+- **Spec 3.2:** follow the paper; uniform main / w ~ k ablation only if the paper is not fully specified. The session
+  brief first asked for uniform main + linear ablation.
+- **Chosen:** `weights: exit_pdf` for both main RLTT runs (it is what the paper specifies, so the spec's fallback does not
+  apply). `uniform` and `linear` (= the paper's progressive, alpha = 1) are Sokoban ablations.
+- **How:** per action token, the PDF from the frozen gate at the position that predicts it, with the formula of
+  `modeling_ouro.py`, **detached** (D5).
+- **Limitations:** (1) the paper says the weights are "deterministic given the total loop count", which contradicts an
+  input-dependent PDF; we use the per-token one. (2) The gate was trained in pretraining and is frozen; after SFT/RL its
+  PDF may be mis-calibrated, and it moves during training because its input moves. If it puts most mass on one loop, RLTT
+  becomes close to a single-loop loss. The mean weight of every loop is logged each step (`update/weight_loop{k}`) and
+  must be checked in the smoke runs and reported. (3) GRPO and RLTT then also differ in effective per-token scale.
 
 ## D2. Policy-gradient form: PPO-clip per loop (spec) vs the paper's plain REINFORCE
 
@@ -113,3 +110,46 @@ loss plug-in differs between the GRPO and RLTT runs.
 - **No pandas:** it is not in the env and `pip install pandas` would upgrade numpy 1.26.4 → 2.5.5 (pinned), so the
   analysis scripts are standard library + matplotlib. RQ2.1's analysis scripts need pandas and do not run in this env.
 
+
+## D9. Batched Ouro rollouts are ON for every RQ2.2 run (GRPO and RLTT alike); bf16 everywhere
+
+- **Why needed:** sequential Ouro rollouts are estimated at ~8 min per 128-episode step (handoff README).
+- **Bug found:** Ouro's `UniversalTransformerCache` skips `Cache.__init__`, so HF builds decode-step masks for a
+  key length of 1. Left-padded batches crash. Fix: `ouro_batched_cache_fix`, entered only around batched
+  `generate` (model files and the sequential path unchanged; unit-tested on a tiny Ouro).
+- **Check** (`scripts/check_batched_generation.py`, greedy, ouro_sft, d = 4; results/batched_generation_check*.json):
+
+  | | Sokoban | NESTful |
+  |---|---|---|
+  | bf16, batched = sequential | 64/66 | 62/63 |
+  | float32, the same states | 66/66 | 63/63 |
+  | sequential -> batched time, bf16 | 54.9 s -> 15.9 s | 294.5 s -> 50.3 s |
+
+  The requested criterion (token-for-token) **fails in bf16** (3 of 129 states) and holds in float32 on the same states.
+  The top-1/top-2 margins at the three divergences are 0.125, 0.25 and 0.0 logits. Conclusion: bf16 rounding on
+  near-ties. The bf16 sequential path itself differs from the float32 one on 3 of the 129 states.
+- **Decision (Akash):** near-tie differences are acceptable; batching on in all RQ2.2 configs. `configs/common` is unchanged
+  (`auto` = batched for Qwen, sequential for Ouro).
+- **bf16, not float32,** for both RQ2.1 and RQ2.2: the shared config already says bf16, so both models use one precision.
+  Float32 was only this diagnostic.
+- **Limitations:** (1) greedy val can differ slightly between batched and sequential, so every val number that is compared,
+  including the step-0 SFT row, must come from the batched path. (2) RQ1's harness (test Eval A/B) is sequential:
+  val and test numbers are not interchangeable. (3) Only greedy actions of `ouro_sft` were compared, on 129 states from a
+  few val episodes; sampled rollouts cannot be compared token for token. (4) Tokens are sampled with a cached batched
+  forward and scored with an uncached one, so their probabilities differ slightly in bf16 (Qwen has the same gap).
+- **Memory:** 28.9 GB peak with `rollout_batch_tokens: 32768` (batched check); at 65536 nvidia-smi showed ~70 GB.
+  32768 in the RQ2.2 configs changes memory only.
+
+## D10. Gradient probe samples one random micro-batch
+
+`micro_batches` sorts by length, so probing the first one would only see the shortest turns. The probe uses a random
+micro-batch (own RNG, every 5 steps). It is a sample of the step, not the full-step per-loop gradient, so use it for
+relative shares across loops. Probe on/off updates agree to 1e-6 on a tiny CPU model (not bit-identical on the GPU).
+
+## D11. RL checkpoint location and launcher
+
+- `ckpt_root: rl` -> `<adapters>/rl/<run_id>`; `$ALC_RL_CKPT_ROOT` overrides; unset keeps `<outputs>/checkpoints`, so RQ2.1
+  is unchanged. Group-readable; writing into the SFT adapters is refused.
+- `launch_runs.py` is a dry run unless `--go`; it copies the code first, because editing configs under a running job broke
+  one of the checks above. A crash before the first checkpoint (`save_every`) restarts that run from step 0.
+- GPU-hours are summed from per-step and val times, because `summary.wall_clock_h` restarts when a run is resumed.

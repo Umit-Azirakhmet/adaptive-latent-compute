@@ -27,7 +27,7 @@ RQ1_EVAL = STUDY.parent / "rq1_depth_sweep" / "results" / "episode_summary.csv"
 QWEN, GRPO, RLTT, SFT, GATE = "#52514E", "#EB6834", "#1BAF7A", "#104281", "#EDA100"
 DEPTH = {1: "#86B6EF", 2: "#3987E5", 3: "#256ABF", 4: "#104281"}
 METHODS = {"grpo": ("Ouro GRPO", GRPO, "-"), "rltt": ("Ouro RLTT", RLTT, "-"),
-           "rltt_linear": ("Ouro RLTT (w ∝ k)", RLTT, ":"), "rltt_exit_pdf": ("Ouro RLTT (exit PDF)", RLTT, "--")}
+           "rltt_linear": ("Ouro RLTT (w ∝ k)", RLTT, ":"), "rltt_uniform": ("Ouro RLTT (uniform)", RLTT, "--")}
 plt.rcParams.update({"font.size": 8, "axes.titlesize": 9, "axes.labelsize": 8, "legend.fontsize": 7,
                      "axes.spines.top": False, "axes.spines.right": False})
 

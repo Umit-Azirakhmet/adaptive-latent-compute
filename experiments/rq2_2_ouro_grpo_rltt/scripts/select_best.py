@@ -37,7 +37,7 @@ from alc.paths import get_paths  # noqa: E402
 
 STUDY = "rq2_2_ouro_grpo_rltt"
 RESULTS = ROOT / "experiments" / STUDY / "results"
-METHODS = ("grpo", "rltt")  # the linear-weight ablation is not a candidate (spec §6)
+METHODS = ("grpo", "rltt")  # the weight ablations are not candidates (spec §6)
 Z95 = 1.959964
 
 

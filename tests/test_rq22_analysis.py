@@ -43,8 +43,10 @@ def _run(root, rid, loss, env="sokoban", weights=None, final=0.6, finished=True)
 
 def test_collect_and_methods(tmp_path):
     _run(tmp_path, "rq22_a", "grpo")
-    _run(tmp_path, "rq22_b", "rltt", weights="uniform", final=0.3)
+    _run(tmp_path, "rq22_b", "rltt", weights="exit_pdf", final=0.3)
     _run(tmp_path, "rq22_c", "rltt", weights="linear", finished=False)
+    assert cr.method_of({"loss": "rltt", "loss_kwargs": {"weights": "uniform"}}) == "rltt_uniform"
+    assert cr.method_of({"loss": "rltt"}) == "rltt"
     _run(tmp_path, "rq22_d_smoke", "grpo")
     _run(tmp_path, "rq22_e_fullstep", "grpo")
     curves, loops, stab, compute = cr.collect_runs(tmp_path)
@@ -89,7 +91,7 @@ def test_figures_and_tables_run_on_synthetic_data_and_on_nothing(tmp_path, monke
     out = tmp_path / "outputs"
     for env in ("sokoban", "nestful"):
         _run(out, f"rq22_g_{env}", "grpo", env)
-        _run(out, f"rq22_r_{env}", "rltt", env, weights="uniform")
+        _run(out, f"rq22_r_{env}", "rltt", env, weights="exit_pdf")
     curves, loops, stab, compute = cr.collect_runs(out)
     dep = [_cell(f"{m}_sokoban", f"ouro_d{k}", "sokoban", d, 0.1 * k) for m in ("grpo", "rltt") for k in (1, 2, 3, 4)
            for d in ("easy", "medium", "hard")]

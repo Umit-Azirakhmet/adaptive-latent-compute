@@ -53,11 +53,11 @@ def write_csv(path: Path, rows: List[Dict[str, Any]]) -> None:
 
 
 def method_of(cfg: Dict[str, Any]) -> str:
-    """grpo | rltt | rltt_linear | rltt_exit_pdf | rltt_explicit"""
+    """grpo | rltt (= exit_pdf weights, the main RLTT run) | rltt_uniform | rltt_linear | rltt_explicit"""
     if cfg.get("loss") != "rltt":
         return str(cfg.get("loss"))
-    w = (cfg.get("loss_kwargs") or {}).get("weights", "uniform")
-    return "rltt" if w == "uniform" else f"rltt_{w if isinstance(w, str) else 'explicit'}"
+    w = (cfg.get("loss_kwargs") or {}).get("weights", "exit_pdf")
+    return "rltt" if w == "exit_pdf" else f"rltt_{w if isinstance(w, str) else 'explicit'}"
 
 
 def episodes_to_frac(val: List[Dict[str, Any]], frac: float = 0.9) -> Optional[int]:
@@ -137,7 +137,9 @@ def collect_runs(root: Path, dst_runs: Optional[Path] = None):
             "rollout_h": sum(r.get("rollout_s", 0) for r in train) / 3600,
             "update_h": sum(r.get("update_s", 0) for r in train) / 3600,
             "val_h": sum(v.get("val_time_s", 0) + v.get("loop/readout_s", 0) for v in val) / 3600,
-            "gpu_hours": summ.get("wall_clock_h") or train[-1].get("elapsed_h"),
+            # summed per step + val: summary.wall_clock_h restarts at 0 when a run is resumed
+            "gpu_hours": (sum(r.get("step_s", 0) for r in train)
+                          + sum(v.get("val_time_s", 0) + v.get("loop/readout_s", 0) for v in val)) / 3600,
             "peak_mem_gb": max(r.get("gpu_mem_peak_gb", 0) for r in train),
         })
         if dst_runs is not None:
