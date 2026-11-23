@@ -1,0 +1,75 @@
+{
+  "policy": "ouro_sft",
+  "dtype": "float32",
+  "depth": 4,
+  "gpu": "NVIDIA A100 80GB PCIe",
+  "torch": "2.6.0+cu124",
+  "results": [
+    {
+      "min_action_margin_quantiles_all_states": {
+        "0.0": 0.02616119384765625,
+        "0.05": 0.07251548767089844,
+        "0.25": 0.5113849639892578,
+        "0.5": 0.9339561462402344
+      },
+      "gpu_mem_peak_batched_gb": 30.365108013153076,
+      "states_loaded": true,
+      "seq_differs_from_recorded": 2,
+      "env": "sokoban",
+      "states": 66,
+      "episodes_for_states": 0,
+      "difficulties": [
+        "easy",
+        "hard",
+        "medium"
+      ],
+      "batch_size": 64,
+      "rollout_batch_tokens": 16384,
+      "exact_match": 66,
+      "prompt_id_mismatches": 0,
+      "mismatches": [],
+      "n_mismatches": 0,
+      "seq_self_mismatches": 0,
+      "time_sequential_s": 87.10956925991923,
+      "time_batched_s": 59.34130248008296,
+      "speedup": 1.4679416463626878,
+      "time_sequential_episodes_s": 0.0,
+      "turns_sequential_episodes": 66,
+      "action_tokens_mean": 4.0,
+      "prompt_tokens_mean": 1046.2121212121212
+    },
+    {
+      "min_action_margin_quantiles_all_states": {
+        "0.0": 0.027851104736328125,
+        "0.05": 0.0430450439453125,
+        "0.25": 0.21405982971191406,
+        "0.5": 0.8498992919921875
+      },
+      "gpu_mem_peak_batched_gb": 29.529984951019287,
+      "states_loaded": true,
+      "seq_differs_from_recorded": 1,
+      "env": "nestful",
+      "states": 63,
+      "episodes_for_states": 0,
+      "difficulties": [
+        "2",
+        "3",
+        "4+"
+      ],
+      "batch_size": 32,
+      "rollout_batch_tokens": 16384,
+      "exact_match": 63,
+      "prompt_id_mismatches": 0,
+      "mismatches": [],
+      "n_mismatches": 0,
+      "seq_self_mismatches": 0,
+      "time_sequential_s": 289.1521192463115,
+      "time_batched_s": 140.97704394022003,
+      "speedup": 2.0510581805710415,
+      "time_sequential_episodes_s": 0.0,
+      "turns_sequential_episodes": 63,
+      "action_tokens_mean": 31.857142857142858,
+      "prompt_tokens_mean": 1623.2539682539682
+    }
+  ]
+}

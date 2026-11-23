@@ -1,0 +1,71 @@
+{
+  "policy": "ouro_sft",
+  "dtype": "float32",
+  "depth": 4,
+  "gpu": "NVIDIA A100 80GB PCIe",
+  "torch": "2.6.0+cu124",
+  "results": [
+    {
+      "min_action_margin_quantiles_all_states": {
+        "0.0": 0.011091232299804688,
+        "0.05": 0.07251548767089844,
+        "0.25": 0.5310420989990234,
+        "0.5": 1.1067447662353516
+      },
+      "gpu_mem_peak_batched_gb": 30.365108013153076,
+      "env": "sokoban",
+      "states": 66,
+      "episodes_for_states": 6,
+      "difficulties": [
+        "easy",
+        "hard",
+        "medium"
+      ],
+      "batch_size": 64,
+      "rollout_batch_tokens": 16384,
+      "exact_match": 66,
+      "prompt_id_mismatches": 0,
+      "mismatches": [],
+      "n_mismatches": 0,
+      "seq_self_mismatches": 0,
+      "time_sequential_s": 87.78609787998721,
+      "time_batched_s": 59.311194707173854,
+      "speedup": 1.480093232203418,
+      "time_sequential_episodes_s": 88.43636256922036,
+      "turns_sequential_episodes": 66,
+      "action_tokens_mean": 4.0,
+      "prompt_tokens_mean": 1045.9545454545455
+    },
+    {
+      "min_action_margin_quantiles_all_states": {
+        "0.0": 0.027851104736328125,
+        "0.05": 0.04972076416015625,
+        "0.25": 0.26729583740234375,
+        "0.5": 0.9831123352050781
+      },
+      "gpu_mem_peak_batched_gb": 29.529984951019287,
+      "env": "nestful",
+      "states": 60,
+      "episodes_for_states": 14,
+      "difficulties": [
+        "2",
+        "3",
+        "4+"
+      ],
+      "batch_size": 32,
+      "rollout_batch_tokens": 16384,
+      "exact_match": 60,
+      "prompt_id_mismatches": 0,
+      "mismatches": [],
+      "n_mismatches": 0,
+      "seq_self_mismatches": 0,
+      "time_sequential_s": 281.214832093101,
+      "time_batched_s": 138.56633490789682,
+      "speedup": 2.0294599859339626,
+      "time_sequential_episodes_s": 290.1759704425931,
+      "turns_sequential_episodes": 60,
+      "action_tokens_mean": 32.15,
+      "prompt_tokens_mean": 1648.7166666666667
+    }
+  ]
+}

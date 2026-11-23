@@ -202,7 +202,8 @@ def sample_actions(engine: Any, contexts: Sequence[ContextLike], gen: Generation
             opener = "{" if gen.stop_on_complete_json_object else "["
             kw["stopping_criteria"] = StoppingCriteriaList(
                 [BatchJsonComplete(tok, L, [prefills[i] for i in idx], opener)])
-        with engine._depth_scope(depth) as used_depth:
+        scope = getattr(engine, "_batched_generation_scope", contextlib.nullcontext)
+        with engine._depth_scope(depth) as used_depth, scope():
             if str(engine.device).startswith("cuda"):
                 torch.cuda.synchronize(engine.device)
             t0 = time.perf_counter()

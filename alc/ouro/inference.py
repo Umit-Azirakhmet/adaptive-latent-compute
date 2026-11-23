@@ -37,6 +37,40 @@ from alc.paths import get_paths, set_hf_offline
 HUB_MODEL_ID = "ByteDance/Ouro-1.4B"
 
 
+@contextlib.contextmanager
+def ouro_batched_cache_fix(causal: Any) -> Iterator[None]:
+    """Make left-padded batched ``generate`` build correct decode-step masks for Ouro.
+
+    ``UniversalTransformerCache`` skips ``Cache.__init__`` and keeps ``layers == []``, so HF's
+    ``create_causal_mask`` asks the base ``Cache.get_mask_sizes``, gets kv_length = 1 and builds a
+    ``[B, 1, 1, 1]`` mask at every decode step: with padding it crashes (or masks wrongly).
+    Inside this scope the cache class reports its real length. Unpadded batch-of-one generation
+    needs no mask, so the sequential path is unaffected (and this scope is only entered by the
+    batched path). The model files are not modified.
+    """
+    import sys
+
+    mod = sys.modules.get(type(causal).__module__)
+    cls = getattr(mod, "UniversalTransformerCache", None)
+    if cls is None:  # pragma: no cover - not an Ouro module
+        yield
+        return
+
+    def get_mask_sizes(self, cache_position: torch.Tensor, layer_idx: int = 0) -> Tuple[int, int]:
+        return self.get_seq_length(0) + int(cache_position.shape[0]), 0
+
+    had = "get_mask_sizes" in cls.__dict__
+    old = cls.__dict__.get("get_mask_sizes")
+    cls.get_mask_sizes = get_mask_sizes
+    try:
+        yield
+    finally:
+        if had:
+            cls.get_mask_sizes = old
+        else:
+            del cls.get_mask_sizes
+
+
 def exit_pdf_from_gates(gates: Sequence[torch.Tensor]) -> torch.Tensor:
     """Exit PDF over loops from per-loop gate logits (``[..., 1]`` or ``[...]`` each) -> ``[..., d]``.
 
@@ -190,6 +224,9 @@ class OuroEngine(HFPolicyEngine):
             yield depth
         finally:
             self.set_depth(old, exit_threshold=self.exit_threshold)
+
+    def _batched_generation_scope(self) -> Any:
+        return ouro_batched_cache_fix(self._causal())
 
     def _on_generate_start(self) -> None:
         self._realized = []

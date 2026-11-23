@@ -93,6 +93,10 @@ class HFPolicyEngine:
     def _depth_scope(self, depth: Optional[int]) -> Iterator[int]:
         yield 1
 
+    def _batched_generation_scope(self) -> Any:
+        """Context entered around batched (left-padded) ``model.generate`` calls (no-op here)."""
+        return contextlib.nullcontext()
+
     def _on_generate_start(self) -> None:
         pass
 
