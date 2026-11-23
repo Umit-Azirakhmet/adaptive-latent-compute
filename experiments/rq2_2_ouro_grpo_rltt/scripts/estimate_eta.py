@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 """RQ2.2 pre-run time estimate from measured smoke / batching numbers (no GPU, no model).
 
-An **extrapolation**, not a measurement: the smoke steps are 1/16 of a full step. Inputs:
+Sokoban is calibrated on the measured full-size step (128 easy episodes) and its 300-episode validation; medium and
+hard, and everything for NESTful (only 8-episode smokes), remain **extrapolations**. Inputs:
 
+* Sokoban (if ``*_fullstep`` logs exist): update cost per token, rollout cost per turn, share of episodes kept, val time,
+  and the probe time <- the full-size step. Otherwise and for NESTful:
 * update cost per token      <- smoke ``train_log.jsonl`` (update_s minus probe_s) / tokens in the kept episodes
 * rollout cost per turn      <- ``batched_generation_check.json`` (bf16, 32k batch tokens)
 * val + readout cost per turn<- smoke ``val_log.jsonl`` (step 0)
@@ -25,7 +28,6 @@ sys.path.insert(0, str(ROOT))
 
 STUDY = "rq2_2_ouro_grpo_rltt"
 RES = ROOT / "experiments" / STUDY / "results"
-PROBE_TOKENS = 12288  # a full micro-batch (micro_batch_tokens)
 PROBE_EVERY = 5
 
 
@@ -77,6 +79,27 @@ def measured(env: str, outputs: Path, check: Dict[str, Any]) -> Dict[str, float]
             "s_readout_turn": val["loop/readout_s"] / val["loop/turns"]}
 
 
+def full_step(env: str, outputs: Path) -> Dict[str, float]:
+    """Costs measured on the full-size step + full validation of ``env``; empty if it was not run."""
+    d = outputs / STUDY / f"rq22_ouro_grpo_{env}_s0_fullstep"
+    if not (d / "val_log.jsonl").exists():
+        return {}
+    tr, val = read_jsonl(d / "train_log.jsonl")[0], read_jsonl(d / "val_log.jsonl")[0]
+    n = tr["train/episodes"]
+    kept_tokens = tr["grpo/episodes_kept"] * (tr["train/tokens_prefill_mean"] + tr["train/tokens_gen_mean"])
+    return {"s_token": tr["update_s"] / kept_tokens, "s_turn_batched": tr["rollout_s"] / (n * tr["train/turns_mean"]),
+            "keep_low": tr["grpo/episodes_kept"] / n, "val_rollout_s": val["val_time_s"], "val_readout_s": val["loop/readout_s"]}
+
+
+def probe_seconds(env: str, outputs: Path) -> float:
+    """Seconds of one RLTT gradient probe (one micro-batch; runs every ``PROBE_EVERY`` steps)."""
+    for rid in (f"rq22_ouro_rltt_{env}_s0_fullstep", f"rq22_ouro_rltt_{env}_curriculum_s0_smoke"):
+        p = outputs / STUDY / rid / "train_log.jsonl"
+        if p.exists():
+            return read_jsonl(p)[0]["update/probe_s"]
+    raise FileNotFoundError(f"no RLTT log for {env}")
+
+
 def rltt_overheads(outputs: Path) -> Dict[str, float]:
     """RLTT minus GRPO update time (probe excluded) and the probe's cost per probed token."""
     g = read_jsonl(outputs / STUDY / "rq22_ouro_grpo_sokoban_curriculum_s0_smoke/train_log.jsonl")[0]
@@ -90,19 +113,20 @@ def rltt_overheads(outputs: Path) -> Dict[str, float]:
 
 
 def estimate(env: str, cfg: Any, stats: Dict[str, Tuple[float, float]], natural: Dict[str, float],
-             m: Dict[str, float], probe_s_per_token: float, val_counts: Dict[str, int]) -> Dict[str, Any]:
+             m: Dict[str, float], probe_s: float, val_counts: Dict[str, int]) -> Dict[str, Any]:
     n = cfg.episodes_per_step
-    probe = PROBE_TOKENS * probe_s_per_token / PROBE_EVERY
+    probe = probe_s / PROBE_EVERY  # charged to every run (GRPO does not pay it; < 1 % of a run)
+    keep_low = m.get("keep_low", 0.5)
     phases, tot = [], {"low_h": 0.0, "high_h": 0.0, "seq_high_h": 0.0}
     for frac, mix in phase_mixes(env, cfg.curriculum, natural):
         turns = sum(p * stats[d][0] for d, p in mix.items())
         toks = sum(p * stats[d][1] for d, p in mix.items())
         steps = frac * cfg.steps
         hi = step_seconds(n, turns, toks, m["s_turn_batched"], m["s_token"], 1.0, probe)
-        lo = step_seconds(n, turns, toks, m["s_turn_batched"], m["s_token"], 0.5, probe)
+        lo = step_seconds(n, turns, toks, m["s_turn_batched"], m["s_token"], keep_low, probe)
         sq = step_seconds(n, turns, toks, m["s_turn_sequential"], m["s_token"], 1.0, probe)
         phases.append({"steps": steps, "mix": mix, "turns_per_episode": turns, "tokens_per_episode": toks,
-                       "rollout_s": hi["rollout_s"], "update_s_keep1": hi["update_s"], "update_s_keep0.5": lo["update_s"],
+                       "rollout_s": hi["rollout_s"], "update_s_high": hi["update_s"], "update_s_low": lo["update_s"],
                        "probe_s_avg": probe, "step_s_low": lo["total_s"], "step_s_high": hi["total_s"],
                        "step_s_sequential_high": sq["total_s"]})
         for k, v in (("low_h", lo), ("high_h", hi), ("seq_high_h", sq)):
@@ -110,11 +134,14 @@ def estimate(env: str, cfg: Any, stats: Dict[str, Tuple[float, float]], natural:
     n_val = cfg.steps // cfg.val_every + (1 if cfg.val_at_start else 0)
     val_s = sum(c * stats[d][0] for d, c in val_counts.items()) * m["s_val_turn"]
     val_rollout_s = sum(c * stats[d][0] for d, c in val_counts.items()) * m["s_val_turn_rollout"]
+    if "val_rollout_s" in m:  # measured on the whole val set
+        val_rollout_s, val_s = m["val_rollout_s"], m["val_rollout_s"] + m["val_readout_s"]
     val_h = n_val * val_s / 3600
     return {"env": env, "phases": phases, "val_episodes": sum(val_counts.values()), "n_val": n_val, "val_s_each": val_s,
             "val_rollout_s_each": val_rollout_s, "val_readout_s_each": val_s - val_rollout_s, "val_h_total": val_h,
             "train_h_low": tot["low_h"], "train_h_high": tot["high_h"], "train_h_sequential_high": tot["seq_high_h"],
-            "run_h_low": tot["low_h"] + val_h, "run_h_high": tot["high_h"] + val_h, "measured": m}
+            "run_h_low": tot["low_h"] + val_h, "run_h_high": tot["high_h"] + val_h, "measured": m, "keep_low": keep_low,
+            "calibrated_on_full_step": "val_rollout_s" in m}
 
 
 def main() -> Dict[str, Any]:
@@ -135,8 +162,8 @@ def main() -> Dict[str, Any]:
     for env in ("sokoban", "nestful"):
         cfg = load_config(f"experiments/{STUDY}/configs/grpo_{env}.yaml")
         val = Counter(d for _, d in val_instances(env, cfg.val))
-        res["envs"][env] = estimate(env, cfg, stats[env], natural, measured(env, out_root, check),
-                                    ov["probe_s_per_token"], dict(val))
+        res["envs"][env] = estimate(env, cfg, stats[env], natural, {**measured(env, out_root, check), **full_step(env, out_root)},
+                                    probe_seconds(env, out_root), dict(val))
         res["envs"][env]["episode_stats"] = stats[env]
     (RES / "eta_estimate.json").write_text(json.dumps(res, indent=1))
     for env, e in res["envs"].items():

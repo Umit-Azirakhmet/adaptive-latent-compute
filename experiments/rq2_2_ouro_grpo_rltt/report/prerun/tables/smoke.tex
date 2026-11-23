@@ -1,10 +1,13 @@
-\begin{tabular}{lrrrrrrrl}
+\begin{tabular}{lrrrrrrrrr}
 \toprule
-Run & Rollout (s) & Update (s) & Probe (s) & Grad norm & Entropy & Mem (GB) & Zero-var & Status \\
+Run (1 step) & Episodes & Rollout (s) & Update (s) & Probe (s) & Step (s) & Peak (GB) & Grad norm & Entropy & Groups dropped \\
 \midrule
-GRPO Sokoban & 10.1 & 15.0 & 0.0 & 0.87 & 0.193 & 9.5 & 0.00 & passed \\
-RLTT exit-PDF Sokoban & 9.9 & 27.1 & 12.1 & 0.79 & 0.193 & 9.6 & 0.00 & passed \\
-RLTT linear Sokoban & 10.0 & 27.2 & 12.1 & 0.71 & 0.193 & 9.6 & 0.00 & passed \\
-GRPO NESTful & 27.0 & 20.2 & 0.0 & 0.21 & 0.010 & 19.3 & 0.50 & incomplete \\
+GRPO Sokoban & 128 & 108 & 176 & --- & 285 & 29.3 & 0.49 & 0.163 & 4 of 16 \\
+RLTT exit-PDF Sokoban & 128 & 91 & 177 & 20 & 289 & 29.3 & 0.47 & 0.163 & 4 of 16 \\
+GRPO Sokoban & 8 & 10 & 15 & --- & 25 & 9.5 & 0.87 & 0.193 & 0 of 2 \\
+RLTT exit-PDF Sokoban & 8 & 10 & 15 & 12 & 37 & 9.6 & 0.79 & 0.193 & 0 of 2 \\
+RLTT linear Sokoban & 8 & 10 & 15 & 12 & 37 & 9.6 & 0.71 & 0.193 & 0 of 2 \\
+GRPO NESTful & 8 & 27 & 20 & --- & 48 & 19.3 & 0.20 & 0.010 & 1 of 2 \\
+RLTT exit-PDF NESTful & 8 & 27 & 20 & 31 & 78 & 19.3 & 0.19 & 0.010 & 1 of 2 \\
 \bottomrule
 \end{tabular}

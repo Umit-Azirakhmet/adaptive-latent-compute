@@ -2,43 +2,280 @@
 \usepackage[margin=1in]{geometry}
 \usepackage[T1]{fontenc}
 \usepackage{lmodern}
-\usepackage{amsmath,amssymb,graphicx,booktabs,xcolor,caption}
+\usepackage{amsmath,amssymb,graphicx,booktabs,xcolor,caption,tikz}
+\usetikzlibrary{arrows.meta,positioning}
 \usepackage[colorlinks=true,citecolor=blue,linkcolor=blue,urlcolor=blue]{hyperref}
 \usepackage{enumitem,float,tabularx}
 \setlist{nosep,leftmargin=*}
 \input{numbers}
 \newcommand{\code}[1]{\texttt{#1}}
-\title{RQ2.2 pre-run report:\\ Ouro-1.4B with GRPO vs.\ RLTT}
+\title{RQ2.2: what we are running\\[2pt]\large Ouro-1.4B trained with GRPO vs.\ RLTT}
 \author{}
-\date{22 November 2026}
+\date{22 November 2026, after the one-step checks}
 \sloppy
 \begin{document}
 \maketitle
 
-\section*{Summary}
-Nothing has been trained. The code for RQ2.2 is written, committed locally and tested; three 1-step Sokoban smoke tests ran on the
-A100; the GPU work was then stopped on request. Four things need your attention before any real run.
+\section*{In one page}
+\textbf{The question.} Ouro-1.4B runs the same block of layers four times (``four loops'') before choosing each token. When we
+train it with reinforcement learning, should the reward signal go only to the last loop's prediction (\textbf{GRPO}), or
+directly to the prediction of every loop (\textbf{RLTT})? Our hypothesis (H2) is that RLTT learns faster and more stably.
 
+\textbf{What a run is.} Start from our SFT model, let it play tasks, score the attempts, and nudge it towards the better
+ones; repeat for a fixed number of steps. The GRPO and RLTT runs get the same tasks, rewards, settings and number
+of episodes. Only the loss differs.
+
+\textbf{Where we are.} No real training has started. The one-step checks all ran without errors. A full
+Sokoban step takes \textbf{\fgStep\ min} (GRPO) and \textbf{\frStep\ min} (RLTT) and a full validation \textbf{\valTotMin\ min}.
+
+\textbf{Three things to know before choosing the number of steps.}
 \begin{enumerate}
-\item \textbf{The runs are much longer than expected.} Extrapolating from the smokes, a 200-step run takes
-\textbf{\runSokLow--\runSokHigh\ h} for Sokoban and \textbf{\runNesLow--\runNesHigh\ h} for NESTful, so the four main runs
-take \textbf{\allLow--\allHigh\ h} one after another (Section~\ref{sec:eta}). My earlier guess of ``about 10 minutes per
-step'' was too low. This does not fit in one night; at 25 steps per run it is roughly a day.
-\item \textbf{RLTT's loop weights are an open question.} With the paper's exit-probability weights, one probe micro-batch on
-Sokoban sent about \gradExitFour\% of the gradient through loop 4 (Section~\ref{sec:finding}). If that holds, RLTT would act
-almost like GRPO there and H2 could not be tested.
-\item \textbf{\code{grpo\_config.yaml} is not frozen.} It waits for the RQ2.1 G2 pilot.
-\item \textbf{Nothing is pushed.} All commits are local, on branch \code{rq2\_2-ouro-grpo-rltt}.
+\item \textbf{On Sokoban, RLTT with the paper's weights may act almost like GRPO.} At step 1, loops 1--3 hold \wExitEarly\% of the weight
+but \gradExitFour\% of the gradient comes from loop 4 (Section~\ref{sec:finding}). On NESTful the gradient is spread over loops 2--4.
+\item \textbf{One validation cannot see a small difference.} With 300 episodes, two runs must differ by roughly \diffCi\ points
+before one seed can tell them apart (Section~\ref{sec:resolution}).
+\item \textbf{Time.} Sokoban GRPO + RLTT together: about 15--18\,h at 50 steps, 60--72\,h at 200 (Section~\ref{sec:eta}).
 \end{enumerate}
-Section~\ref{sec:decide} lists every decision with my recommendation. Section~\ref{sec:status} says what is verified and
-what is not.
 
-\section{Question and setting}
-\textbf{H2:} crediting every recurrent loop (RLTT) learns faster and more stably than crediting only the last loop (GRPO)
-on multi-turn agent tasks. The two methods differ only in the loss plug-in; everything else (trainer, tasks, rewards,
-hyperparameters, rollout budget) is shared with RQ2.1. Ouro runs at depth 4 with the exit gate off.
+\textbf{What I need from you} (details in Section~\ref{sec:decide}): (1) the number of steps and which runs; (2) whether to add the linear-weight
+RLTT run; (3) whether to freeze the shared config now or wait for the RQ2.1 pilot; (4) how often to validate.
 
-\section{Method and implementation}
+\section{What happens in one run}
+\begin{figure}[H]\centering
+\begin{tikzpicture}[node distance=5mm and 7mm,every node/.style={font=\footnotesize},
+ b/.style={draw=black!55,rounded corners=2pt,align=center,text width=3.55cm,minimum height=15mm,fill=black!3},
+ l/.style={b,fill=orange!18},a/.style={-{Stealth},thick,black!65}]
+\node[b] (t) {\textbf{1. Pick 16 tasks}\\from the current curriculum phase};
+\node[b,right=of t] (r) {\textbf{2. Play}\\8 attempts per task, sampled (128 episodes)};
+\node[b,right=of r] (s) {\textbf{3. Score}\\reward per attempt; compare the 8 attempts of a task};
+\node[l,below=of s] (o) {\textbf{4. Loss}\\GRPO: loop 4 only\\RLTT: loops 1--4, weighted};
+\node[b,left=of o] (u) {\textbf{5. One update}\\of the LoRA adapter; the batch is then discarded};
+\node[b,left=of u] (v) {\textbf{Now and then}\\validate greedily, save a checkpoint};
+\draw[a] (t)--(r); \draw[a] (r)--(s); \draw[a] (s)--(o); \draw[a] (o)--(u); \draw[a] (u)--(v); \draw[a] (v)--(t);
+\end{tikzpicture}
+\caption{One training step. The orange box is the \emph{only} difference between the two methods.}
+\end{figure}
+
+\subsection{A real example (from the Sokoban full step)}
+\noindent\begin{minipage}[t]{0.26\textwidth}\vspace{0pt}
+\begin{verbatim}
+  ######
+  #_####
+  #O_###
+  #X#__#
+  #__P_#
+  ######
+\end{verbatim}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.7\textwidth}\vspace{0pt}
+Task \code{sokoban-easy-34542}. P is the player, X the box, O its target, \# a wall. Each turn the model sees the board and
+answers with one move. The first attempt played \emph{Left, Left, Up}, which solves it in the minimum 3 moves. Its reward
+is $1.0$ (solved) $+\,0.1$ (box on target) $-\,3\times0.01$ (moves) $=1.07$. The failed attempts here used all 10 moves and got $-0.10$.
+\end{minipage}
+
+\medskip
+All 8 attempts at this task are then compared with each other (first row of Table~\ref{tab:groups}). Better-than-average attempts get a positive
+\emph{advantage} (``do this more''), worse ones a negative one (``do this less'').
+\begin{table}[H]\centering\small
+\caption{Three real groups from the full step: rewards, and the advantages computed from them.}\label{tab:groups}
+\resizebox{\textwidth}{!}{\input{tables/groups}}
+\end{table}
+Of the \nGroups\ groups, \nMixed\ were mixed, \nAllWin\ were all-solved and \nAllFail\ all-failed. Two consequences, both from the shared
+GRPO design and the same for GRPO and RLTT:
+\begin{itemize}
+\item \textbf{All-failed groups teach nothing} and are dropped. Hard tasks may produce many of them.
+\item \textbf{All-solved groups still push hard.} Dividing by a tiny spread turns a $0.01$ difference (one extra move) into an advantage of
+$-2.47$, as strong as a real failure. A third of the kept groups here (\nAllWin\ of \nKept) only teach ``use fewer moves''.
+I have not tested whether this hurts; changing it would change RQ2.1 as well, so it belongs in the G2 pilot.
+\end{itemize}
+
+\subsection{Rewards and curriculum}
+\begin{table}[H]\centering\small
+\caption{Rewards (RQ2.1, unchanged). Shaping terms are small next to success.}\label{tab:rew}
+\begin{tabular}{llr}
+\toprule
+Env & Component & Value \\\midrule
+Sokoban & solved & $+1.0$\\
+ & box newly on / pushed off a target & $\pm 0.1$\\
+ & each valid move & $-0.01$\\
+ & invalid action & $-0.1$\\
+NESTful & correct executed final answer & $+1.0$\\
+ & correct tool calls (total, capped) & up to $+0.2$\\
+ & tool or parse error & $-0.1$\\
+ & final answer before any call & $-0.2$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Tasks get harder during a run, as a fraction of its steps. \textbf{Sokoban:} first 30\% easy; next 40\% half easy, half medium; last 30\% is 40\%
+easy, 40\% medium, 20\% hard. \textbf{NESTful:} first 30\% two-call tasks, then the natural mix. In a 50-step Sokoban run this means
+15 / 20 / 15 steps. The learning rate warms up over the first 10 steps whatever the length, so that is 20\% of a 50-step run.
+
+\section{GRPO vs.\ RLTT}
+\begin{table}[H]\centering\small
+\begin{tabularx}{\textwidth}{lXX}
+\toprule
+ & GRPO & RLTT\\\midrule
+Which prediction is trained & loop 4 & loops 1, 2, 3 and 4\\
+Early loops learn & only indirectly, through loop 4 & directly, with the same advantage\\
+Loss weight per loop & 0, 0, 0, 1 & see below; weights add up to 1\\
+KL penalty (stay close to SFT) & loop 4 & loop 4 (identical)\\
+Playing the tasks & depth 4, exit gate off & depth 4, exit gate off\\
+Trained parameters & one LoRA shared by all loops & the same LoRA\\
+Extra time & --- & none seen outside the diagnostic probe\\
+\bottomrule
+\end{tabularx}
+\end{table}
+\textbf{RLTT weights.} \emph{Exit-PDF} (main; the paper's choice): for each token, the probability that Ouro's own exit gate would stop after
+loop $k$. \emph{Linear} (10/20/30/40\%) and \emph{uniform} (25\% each) are ablations. The exit gate is frozen, so it decides
+the weights but is not trained. With weights 0, 0, 0, 1 our RLTT code gives exactly GRPO's loss and gradients on a tiny Ouro (unit test). The formulas are
+in Appendix~\ref{app:math}.
+
+\section{The runs}
+\begin{table}[H]\centering\small
+\begin{tabularx}{\textwidth}{llllX}
+\toprule
+Config & Env & Loss & Role & Status\\\midrule
+\code{grpo\_sokoban} & Sokoban & GRPO & main & ready; full step checked\\
+\code{rltt\_sokoban} & Sokoban & RLTT exit-PDF & main & ready; full step checked\\
+\code{grpo\_nestful} & NESTful & GRPO & main & smoke passed; full-size step not run\\
+\code{rltt\_nestful} & NESTful & RLTT exit-PDF & main & smoke passed; full-size step not run\\
+\code{rltt\_linear\_w\_sokoban} & Sokoban & RLTT linear & ablation & smoke passed\\
+\code{rltt\_uniform\_sokoban} & Sokoban & RLTT uniform & ablation & config only, never run\\
+\bottomrule
+\end{tabularx}
+\end{table}
+All start from \code{ouro\_sft}, seed 0, bf16, batched rollouts. The dense-model comparison (Qwen) is RQ2.1 and is run separately. Runs go
+one after another on the A100. Each writes logs to \code{outputs/} and its adapter to a new folder \code{adapters/rl/<run\_id>}; the SFT adapters are only read.
+
+\section{What the one-step checks showed}
+\begin{table}[H]\centering\small
+\caption{Every check run, one training step each. ``Update'' excludes the RLTT gradient probe, which is shown separately (it runs every 5th step).}\label{tab:smoke}
+\resizebox{\textwidth}{!}{\input{tables/smoke}}
+\end{table}
+\begin{itemize}
+\item \textbf{The two methods see identical data.} GRPO and RLTT produced the same 128 episodes, success (\fgSucc\%) and loss value (\fgLoss). That is
+expected: nothing had been updated yet, and at the first update every loop's loss has the same \emph{value}; only the gradients differ
+(norm \fgGn\ vs.\ \frGn).
+\item \textbf{Memory} peaks at \fgMem\,GB of 80\,GB on easy Sokoban. Longer prompts in later phases were not tested, though the token limit per batch bounds it.
+\item \textbf{Validation works.} After the single GRPO step: \valAll\% on 300 episodes (easy \valEasy\%, medium \valMed\%, hard \valHard\%; uncertainty about
+$\pm$\valCi\ points). NESTful smokes: \nesVal\ each. \textbf{This is not evidence of learning:} one update at a warm-up learning rate of $10^{-6}$, and no step-0
+validation to compare with. These are validation boards, not RQ1's test boards.
+\item \textbf{Tests.} The last full run with the GPU was 135 passed, before the final code changes; since then only CPU tests were run.
+\end{itemize}
+
+\section{Finding 1: where the RLTT gradient goes}\label{sec:finding}
+\begin{figure}[H]\centering
+\includegraphics[width=\textwidth]{figures/grad_share}
+\caption{Loss weight (grey) and share of the summed gradient norms (green) per loop, in percent, at step 1. Both bars refer to the same tokens. ``Share'' is a loop's gradient norm over the sum of the four norms.}\label{fig:grad}
+\end{figure}
+\begin{table}[H]\centering\small
+\caption{Numbers behind Figure~\ref{fig:grad}: exit-PDF on Sokoban (full step), exit-PDF on NESTful (smoke), linear on Sokoban (smoke). ``Cosine'' compares
+that loop's gradient with the total (1 = same direction).}
+\resizebox{0.95\textwidth}{!}{\input{tables/grad_share}}
+\end{table}
+\begin{itemize}
+\item \textbf{Sokoban, exit-PDF:} the total gradient points almost exactly like loop 4's own gradient (cosine \gradExitCos). The run could end up
+very close to GRPO, and then a ``no difference'' result would say nothing about crediting early loops.
+\item \textbf{NESTful, exit-PDF:} loops 2, 3, 4 contribute \gradNesTwo\%, \gradNesThree\%, \gradNesFour\%. In this probe the credit is spread.
+\item \textbf{Sokoban, linear:} all four loops contribute. This is why I suggest running it as well.
+\item \textbf{Likely reason (not tested):} the gate stops early mostly on tokens that are already certain (such as \code{</answer>}), where the gradient is near zero.
+\item \textbf{Limits:} one random micro-batch per check (\probeTokSok, \probeTokNes\ and \probeTokLin\ tokens), at step 1, on a fresh adapter. Shares are norms, not
+additive parts. It may change during training; the runs log it every 5 steps.
+\end{itemize}
+\textbf{A correction.} The previous version compared weights and gradients of different tokens. This one does not.
+
+\textbf{Per-loop readouts} (what each loop would have answered, for the model's own validation turns):
+\begin{table}[H]\centering\small
+\caption{Readouts after one step: \valTurnsSok\ Sokoban turns (full validation), \valTurnsNes\ NESTful turns (smoke).}\label{tab:read}
+\resizebox{0.95\textwidth}{!}{\input{tables/readouts}}
+\end{table}
+On Sokoban, loops 3 and 4 have the same move accuracy, and the first two are worse. Agreement counts all tokens of a turn, so it is stricter than move accuracy.
+Loop 4 agrees with the taken action in \agreeFour\% of turns rather than 100\%. That is consistent with the bf16 batching differences in Appendix~\ref{app:batch},
+but I did not check those turns one by one.
+
+\section{Finding 2: how small a difference can we see?}\label{sec:resolution}
+At a success rate near \valAll\%, the 95\% uncertainty of one 300-episode validation is about $\pm$\valCi\ points, and of a \emph{difference} between two runs about
+$\pm$\diffCi\ points (treating them as independent; both use the same boards, so a paired analysis could be tighter). And this ignores
+run-to-run variation between seeds, which one seed cannot measure. So a single pair of runs can show a large effect; a small effect needs more seeds.
+
+\textbf{Reading the results}
+\begin{table}[H]\centering\small
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{5.2cm}X}
+\toprule
+If we see & Then\\\midrule
+RLTT clearly above GRPO ($\gtrsim$\,8 points), or clearly earlier & supports H2 on this seed; confirm with more seeds\\
+About equal, exit-PDF gradient still on loop 4 & the test was not informative for loop credit; look at the linear run\\
+About equal, gradient spread over loops & evidence against H2, within the uncertainty above\\
+Equal at depth 4, RLTT better at depths 1--2 & RLTT improved the early loops; matters for RQ3\\
+Neither above \code{ouro\_sft} & Gate G4 fails: use \code{ouro\_sft} with labels v1 for RQ3\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Time}\label{sec:eta}
+There are no epochs: each batch of 128 episodes is used for one update and discarded. The unit is the \emph{step}.
+\begin{table}[H]\centering\small
+\caption{Hours, runs one after another, validation at step 0 and every 25 steps. Same steps for every run.}\label{tab:budget}
+\resizebox{\textwidth}{!}{\input{tables/budget}}
+\end{table}
+\textbf{How sure is this?} Sokoban easy is measured (\fgStep\ min). Sokoban medium and hard are scaled from it with RQ1's episode lengths; the batched
+speed on longer prompts could be lower. NESTful comes from 8-episode smokes only, so it is rough. The low end
+assumes some groups are dropped for zero spread (25\% as measured on Sokoban; 50\% for NESTful), the high end none. More dropped groups would be faster.
+\begin{table}[H]\centering\small
+\caption{Minutes per step in each phase of a 200-step run.}
+\resizebox{\textwidth}{!}{\input{tables/eta_phases}}
+\end{table}
+\begin{figure}[H]\centering
+\includegraphics[width=0.9\textwidth]{figures/step_time}
+\caption{Estimated minutes per step, high end. GRPO and RLTT take the same time apart from the probe.}
+\end{figure}
+A Sokoban validation is \valRollMin\ min of playing plus \valReadMin\ min of readouts. Validating every 10 steps instead of 25 adds about 1\,h to a 50-step run and gives 6 points on the
+learning curve instead of 3.
+
+\section{What happens after training}
+\begin{enumerate}
+\item \textbf{Depth sweep} on the test set: depths 1--4 and gate thresholds, per checkpoint (\code{eval\_depths.py}).
+\item \textbf{Choose the best checkpoint per environment} and check Gate G4 (\code{select\_best.py}).
+\item \textbf{New oracle labels for RQ3} (\code{resweep\_labels.py}). \textbf{Blocked:} needs \code{eval\_b\_states.jsonl} from Umit, not on this machine.
+\item \textbf{Tables and figures} for the paper (\code{collect\_results.py}, \code{analysis/}).
+\end{enumerate}
+These scripts are tested on synthetic data only; none has run on a real RL checkpoint yet.
+
+\section{Decisions for you}\label{sec:decide}
+\begin{enumerate}
+\item \textbf{Steps and runs.} \emph{My suggestion:} 50 steps, Sokoban only, as a first pass. All compared runs must have the same steps.
+\item \textbf{Add the linear RLTT run on Sokoban?} \emph{Suggestion: yes.} Keep exit-PDF as the main setting (your decision, the paper's), and
+use linear as the direct test of crediting early loops. The three Sokoban runs then take about 23--28\,h at 50 steps, or about 26--31\,h with the more frequent validation below.
+\item \textbf{Freeze \code{grpo\_config.yaml}?} It is marked \code{frozen: false}, pending the RQ2.1 G2 pilot. If RQ2.1 changes it later, these runs must be
+redone to stay comparable. \emph{Suggestion:} pilot first, or accept that this pass is exploratory.
+\item \textbf{Validate every 10 steps} for a short run? \emph{Suggestion: yes}, since H2 is about learning speed and 3 points is not a curve.
+\item \textbf{Save every 10 steps} for a short run? \emph{Suggestion: yes.} With the default (50), a crash in a 50-step run restarts it from step 0.
+\item \textbf{Push} the branch? All commits are local.
+\end{enumerate}
+
+\textbf{Launch command} for the suggestion. Without \code{-{}-go} it only prints the plan. It copies the code first, needs a clean git tree, and resumes after crashes.
+\begin{verbatim}
+python experiments/rq2_2_ouro_grpo_rltt/scripts/launch_runs.py \
+   --runs grpo_sokoban rltt_sokoban rltt_linear_w_sokoban \
+   --mode seq --steps 50 --set val_every=10 save_every=10 --go
+\end{verbatim}
+
+\section{Limitations}
+\begin{itemize}
+\item \textbf{No learning effect has been observed yet.} The checks cover correctness and speed only.
+\item \textbf{One seed} per run, unless you add more.
+\item \textbf{The paper} (arXiv 2602.10520) uses no ratio and no clipping; with our single on-policy update the gradient is the same (unit test). It uses a different learning rate and KL
+weight; we keep RQ2.1's for fairness. Its appendix numbers were read through a summary: re-check before quoting.
+\item \textbf{Exit-PDF depends on a gate} trained before SFT and frozen; it may be poorly calibrated after RL.
+\item \textbf{Zero spread on NESTful:} the smoke dropped 1 of 2 groups (entropy 0.01, a nearly deterministic SFT model). It may learn slowly under both methods.
+\item \textbf{Environment:} no pandas (it would break the numpy pin), so the analysis uses the standard library; RQ2.1's analysis scripts do not run here.
+\item \textbf{Eval B} judges depth 1 more leniently than Eval A (from RQ1), so depth-1 labels are optimistic.
+\item \textbf{Best checkpoint is per environment}, so RQ3/RQ4 get one backbone per environment.
+\end{itemize}
+
+\appendix
+\section{The maths}\label{app:math}
 \subsection{Shared GRPO update}
 A policy is trained from \code{ouro\_sft}: the SFT adapter is merged into the base weights and a fresh LoRA ($r=16$,
 $\alpha=32$) is trained on top. The reference policy is the same model with that LoRA switched off. Per step,
@@ -56,24 +293,7 @@ $r_t=\exp(\log\pi(a_t)-\log\pi_{\text{old}}(a_t))$, the GRPO loss over the $N$ a
 \end{align}
 with $\epsilon=0.2$, $\beta=0.02$. The shared config has one epoch and one minibatch, so $\pi_{\text{old}}$ is the detached
 current policy, $r_t=1$, and clipping is inactive. Only tokens the model generated carry gradient; prompts and
-observations are masked. Rewards are in Table~\ref{tab:rew}. 
-
-\begin{table}[H]\centering\small
-\caption{Rewards (RQ2.1, unchanged). Shaping terms are small next to success.}\label{tab:rew}
-\begin{tabular}{llr}
-\toprule
-Env & Component & Value \\\midrule
-Sokoban & solved & $+1.0$\\
- & box newly on / pushed off a target & $\pm 0.1$\\
- & each valid move & $-0.01$\\
- & invalid action & $-0.1$\\
-NESTful & correct executed final answer & $+1.0$\\
- & correct tool calls (total, capped) & up to $+0.2$\\
- & tool or parse error & $-0.1$\\
- & final answer before any call & $-0.2$\\
-\bottomrule
-\end{tabular}
-\end{table}
+observations are masked.
 
 \subsection{RLTT}
 Ouro applies a shared transformer block $K=4$ times; $h^{(k)}$ is the post-norm state after loop $k$. The LM head read at each
@@ -112,7 +332,7 @@ both methods): the greedy turns are re-scored teacher-forced at every loop, givi
 log-probability, per-loop accuracy (Sokoban, against the solver's optimal actions; a lower bound for NESTful), and the relative
 change of the loop state (loop-collapse check).
 
-\subsection{Batched Ouro rollouts}
+\section{Batched Ouro rollouts}\label{app:batch}
 Ouro's recurrent cache does not report its length to Hugging Face's mask builder, so a left-padded batch fails at the first
 decode step. A fix is applied only around batched generation (model files and the sequential path unchanged).
 Table~\ref{tab:batch} gives the check of greedy actions on 129 val states; Table~\ref{tab:mis} the three mismatches.
@@ -131,161 +351,7 @@ already says. Limits: only greedy actions of \code{ouro\_sft}, 129 states; valid
 sequential) numbers are not interchangeable; sampled rollouts are scored with an uncached forward, so they match up to bf16
 noise only.
 
-\section{What is verified, and what is not}\label{sec:status}
-\begin{itemize}
-\item \textbf{Tests:} 135 passed with the GPU on (0 skipped) before the ETA estimator and probe-weight change were added;
-those two changes were tested on CPU only. RLTT, the probe and the readouts were also tested on a tiny CPU Ouro; the full-size
-Ouro is exercised only by the smokes below.
-\item \textbf{Smoke tests} (1 step, $B=2$, $G=4$; Table~\ref{tab:smoke}): Sokoban GRPO, RLTT (exit-PDF) and RLTT (linear)
-completed. NESTful GRPO finished its training step and was stopped during the final validation, so it is not counted. NESTful RLTT
-and the two full-size steps have not started.
-\item \textbf{Not yet verified:} RLTT on NESTful, full-size memory and step time, any learning effect. A 1-step smoke says
-nothing about learning.
-\end{itemize}
-\begin{table}[H]\centering\small
-\caption{Smoke steps (8 episodes). ``Update'' includes the per-loop probe for the RLTT runs.}\label{tab:smoke}
-\resizebox{\textwidth}{!}{\input{tables/smoke}}
-\end{table}
-Outside the probe, the RLTT and GRPO updates take the same time (\updR\,s vs.\ \updG\,s), so RLTT adds no visible cost in the
-smokes.
 
-\section{Finding to resolve: where does the gradient go?}\label{sec:finding}
-\begin{figure}[H]\centering
-\includegraphics[width=0.95\textwidth]{figures/grad_share}
-\caption{One Sokoban smoke step. Grey: mean loop weight over the whole step (144 tokens). Green: share of the
-gradient norm per loop in the probe micro-batch (\probeTokens\ tokens). \textbf{The two are different samples}, because the
-probe did not log its own weights at that time.}\label{fig:grad}
-\end{figure}
-\begin{table}[H]\centering\small
-\caption{Numbers behind Figure~\ref{fig:grad}.}
-\resizebox{\textwidth}{!}{\input{tables/grad_share}}
-\end{table}
-\begin{itemize}
-\item With exit-PDF weights, loops 1 and 2 received \gradExitOne\% of the gradient or less, loop 4 \gradExitFour\%. With linear weights,
-loop 1 received \gradLinOne\% and loop 4 \gradLinFour\%.
-\item \textbf{Hypothesis (not tested):} the gate exits early on tokens that are already certain, such as \code{</answer>}, where the
-gradient is close to zero, and uses loop 4 for the deciding token. Then the weights look spread out on average while the
-gradient is not.
-\item \textbf{How to read the shares:} each is a loop's gradient norm divided by the sum of the four norms, so they are not
-additive parts of the total gradient.
-\item \textbf{Evidence still needed:} the weights of the probed micro-batch itself, which the code now logs
-(\code{weight\_probe\_loop$k$}); a larger sample; NESTful. This is a small, one-step sample.
-\end{itemize}
-\textbf{Step-0 readouts (the SFT model), Table~\ref{tab:read}.} Early loops already agree partly with the final action and
-the loop states still change a lot (no sign of collapse). Agreement is not accuracy: on Sokoban loop 2 has higher
-accuracy than loop 3 on these \valTurnsSok\ turns, but the sample is small (12 val episodes per env).
-\begin{table}[H]\centering\small
-\caption{Per-loop readouts of greedy val turns at step 0 (\valTurnsSok\ Sokoban and \valTurnsNes\ NESTful turns).}\label{tab:read}
-\resizebox{\textwidth}{!}{\input{tables/readouts}}
-\end{table}
-
-\section{Time estimate}\label{sec:eta}
-A training run has \emph{steps}, not epochs: the model sees each rollout batch once (one PPO epoch) and the batch is
-then discarded. The ``time per epoch'' here is therefore the time per step, which grows with the curriculum.
-
-\textbf{How it is computed.} This is an extrapolation from the smokes, not a measurement; the full-size steps have not run.
-\begin{itemize}
-\item Update cost: \sTokSok\,ms (Sokoban) and \sTokNes\,ms (NESTful) per token of the episodes used, from the smokes. The whole prompt
-is re-encoded with gradient for every turn, so tokens are mostly prompts.
-\item Rollout cost: \sTurnBatSok\,s (Sokoban) and \sTurnBatNes\,s (NESTful) per turn, batched, from the batching check
-(sequential: \sTurnSeqSok\,s and \sTurnSeqNes\,s).
-\item Turns and tokens per episode come from RQ1's greedy sweep of \code{ouro\_sft} at $d=4$. Sampling at temperature 1 and
-training change these, and shorter successful episodes would make runs faster.
-\item ``Update'' is given as a range: half of the episodes dropped for zero variance vs.\ none. The NESTful
-smoke dropped half of its two groups, the Sokoban smoke none.
-\item Per-loop probe: \probeS\,s in the smoke (only \probeTokens\ tokens); scaled to a full micro-batch, it is about 9\,s per
-step on average.
-\end{itemize}
-\begin{table}[H]\centering\small
-\caption{Per phase of the curriculum. ``No batching'' is the same estimate with sequential rollouts.}
-\resizebox{\textwidth}{!}{\input{tables/eta_phases}}
-\end{table}
-\begin{figure}[H]\centering
-\includegraphics[width=0.95\textwidth]{figures/step_time}
-\caption{Estimated minutes per step, rollouts plus update (update at 0\% dropped groups). RLTT and GRPO are the same.}
-\end{figure}
-\begin{table}[H]\centering\small
-\caption{Per run and in total. Validation is 300 Sokoban / 186 NESTful episodes, 9 times per run (step 0 included). It is an
-upper bound: the smokes validated 12 episodes at a time, and larger batches should be faster. Readouts are about
-\readoutSokMin\ min of each Sokoban validation.}
-\resizebox{\textwidth}{!}{\input{tables/eta_runs}}
-\end{table}
-Without batching the training time alone would be about \seqSok\,h (Sokoban) and \seqNes\,h (NESTful). Running the four jobs side by side on one A100 was not measured; they would share one GPU, so
-I do not assume it shortens the total.
-
-\subsection{Budget}
-\begin{table}[H]\centering\small
-\caption{Steps per run, the same for both methods and all four runs. The curriculum phases scale with the step count; validation stays every 25 steps.
-Matched on episodes (128 per step).}
-\resizebox{\textwidth}{!}{\input{tables/budget}}
-\end{table}
-\textbf{Ways to cut cost, none of them tried.} (1) Fewer steps, the same for all runs. (2) Sokoban only first. (3)
-\code{gradient\_checkpointing: false} (memory only; the smokes peaked at 9.6\,GB for Sokoban and 19.3\,GB for NESTful; in the shared config, so it needs agreement).
-(4) Larger \code{micro\_batch\_tokens} (allowed, memory only). (5) Validate less often, and sub-sample the readouts (logging
-only). (1) and (2) change the experiment; (3) to (5) change only speed or logging and should be timed on the full-size step first.
-
-\section{Plan}\label{sec:plan}
-\begin{enumerate}
-\item \textbf{You decide} (Section~\ref{sec:decide}) and I finish the verification: the two NESTful smokes and the two full-size
-Sokoban steps, which replace the estimates in Section~\ref{sec:eta} with measurements. \textbf{Roughly 30--45 minutes of GPU},
-extrapolated.
-\item \textbf{RQ2.1 G2 pilot} (Qwen) with Vlad's code; freeze \code{grpo\_config.yaml}.
-\item \textbf{Runs, in this order} (Sokoban first): \code{grpo\_sokoban}, \code{rltt\_sokoban}, \code{grpo\_nestful},
-\code{rltt\_nestful}. Ablations: \code{rltt\_linear\_w\_sokoban} and \code{rltt\_uniform\_sokoban}.
-\item \textbf{After training:} Eval A at $d=1..4$ and gate thresholds (\code{eval\_depths.py}), Gate G4 and the best checkpoint per env
-(\code{select\_best.py}), Stage 4 labels (\code{resweep\_labels.py}).
-\end{enumerate}
-\textbf{Launcher} (dry-run unless \code{-{}-go}): it copies the code first, resumes after crashes, refuses a dirty git tree, gives every run
-the same overrides.
-\begin{verbatim}
-# inspect
-python experiments/rq2_2_ouro_grpo_rltt/scripts/launch_runs.py --mode seq
-# launch, sequentially (after decisions); example with a shorter budget
-python experiments/rq2_2_ouro_grpo_rltt/scripts/launch_runs.py \
-    --mode seq --steps 50 --go
-\end{verbatim}
-The step count is only an example. If a run crashes before the first saved checkpoint (\code{save\_every} = 50 steps) it restarts
-from step 0; a shorter \code{save\_every} would be needed for short budgets.
-
-\section{Decisions for you}\label{sec:decide}
-\begin{enumerate}
-\item \textbf{RLTT main weights.} Exit-PDF (your last decision, the paper's) vs.\ linear/uniform (tests loop credit directly).
-\emph{Recommendation:} decide after the full-size step; if the gradient is still concentrated on loop 4, make linear or
-uniform the main setting and keep exit-PDF as an ablation.
-\item \textbf{Number of steps and runs.} Table ``Budget''. \emph{Recommendation:} 50 steps per run as a first pass, Sokoban
-only, then decide. Both methods must get the same steps.
-\item \textbf{Freeze \code{grpo\_config.yaml}} after the G2 pilot, before any main run.
-\item \textbf{Push} the branch so the RQ2.1 session can use these commits.
-\item \textbf{Speed knobs} (3) to (5) above, after timing them.
-\end{enumerate}
-
-\section{Limitations and deviations}
-\begin{itemize}
-\item \textbf{No pandas in the environment}: installing it would upgrade numpy 1.26.4 and break the pin, so the analysis
-scripts use the standard library. RQ2.1's analysis scripts need pandas and do not run here.
-\item \textbf{Eval B states missing:} \code{eval\_b\_states.jsonl} is not on this machine, so Stage 4 and the Eval B part of
-the post-RL sweep cannot run until it is copied from Umit. Nothing rebuilds it silently.
-\item \textbf{Best checkpoint per env:} one backbone per env for RQ3/RQ4 (D8); a single one for both envs would need a different rule.
-\item \textbf{RQ1 caveat:} Eval B scores $d=1$ more leniently than Eval A, so $d=1$ labels are optimistic.
-\item \textbf{Two mistakes of mine} during the batching check: I changed the config files while a check was running (it
-failed), and I set a batch limit too large for float32 (out of memory). The affected parts were re-run; checks now run from
-a frozen code copy.
-\item \textbf{The gradient probe samples one random micro-batch} (not the shortest, as in the first version), every 5 steps.
-\item \textbf{Zero-variance groups} may be large: the NESTful smoke dropped 1 of 2 groups (entropy 0.01, a nearly
-deterministic SFT policy). This can slow learning for both methods; to watch, not to conclude from one smoke.
-\end{itemize}
-
-\section{Files and commits}
-All code is committed locally on \code{rq2\_2-ouro-grpo-rltt} (not pushed): RLTT loss, per-loop probe, readouts, post-RL scripts, batching
-fix, checkpoint location, launcher. The details and the reasons of each choice are in
-\code{report/DECISIONS.md} (D1--D11).
-Regenerate this report:
-\begin{verbatim}
-python experiments/rq2_2_ouro_grpo_rltt/scripts/estimate_eta.py
-python experiments/rq2_2_ouro_grpo_rltt/analysis/make_prerun_assets.py
-# then compile report/prerun/rq2_2_prerun_report.tex
-\end{verbatim}
-\appendix
 \section{Hyperparameters (shared, from \code{grpo\_config.yaml}; not frozen)}
 \begin{table}[H]\centering\small
 \begin{tabular}{llll}
@@ -328,4 +394,7 @@ File & Role & Test\\\midrule
 \end{tabularx}
 \end{table}
 The script and figure tests use synthetic data; the post-RL scripts have not run on real checkpoints yet.
+
+\textbf{Where things are.} Reasons for every choice: \code{report/DECISIONS.md} (D1--D11). Logs of the checks: \code{outputs/rq2\_2\_ouro\_grpo\_rltt/} (runs \code{*\_fullstep} and \code{*\_smoke}).
+Rebuild this report with \code{scripts/estimate\_eta.py}, then \code{analysis/make\_prerun\_assets.py}, then compile the \code{.tex}.
 \end{document}
