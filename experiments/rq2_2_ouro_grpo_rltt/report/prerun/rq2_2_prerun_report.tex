@@ -56,7 +56,7 @@ $r_t=\exp(\log\pi(a_t)-\log\pi_{\text{old}}(a_t))$, the GRPO loss over the $N$ a
 \end{align}
 with $\epsilon=0.2$, $\beta=0.02$. The shared config has one epoch and one minibatch, so $\pi_{\text{old}}$ is the detached
 current policy, $r_t=1$, and clipping is inactive. Only tokens the model generated carry gradient; prompts and
-observations are masked. Rewards are in Table~\ref{tab:rew}. The advantage is also the only place the task enters.
+observations are masked. Rewards are in Table~\ref{tab:rew}. 
 
 \begin{table}[H]\centering\small
 \caption{Rewards (RQ2.1, unchanged). Shaping terms are small next to success.}\label{tab:rew}
@@ -215,14 +215,14 @@ I do not assume it shortens the total.
 
 \subsection{Budget}
 \begin{table}[H]\centering\small
-\caption{Steps per run, the same for both methods and all four runs. The curriculum and the validation schedule scale along.
+\caption{Steps per run, the same for both methods and all four runs. The curriculum phases scale with the step count; validation stays every 25 steps.
 Matched on episodes (128 per step).}
 \resizebox{\textwidth}{!}{\input{tables/budget}}
 \end{table}
 \textbf{Ways to cut cost, none of them tried.} (1) Fewer steps, the same for all runs. (2) Sokoban only first. (3)
 \code{gradient\_checkpointing: false} (memory only; the smokes peaked at 9.6\,GB for Sokoban and 19.3\,GB for NESTful; in the shared config, so it needs agreement).
 (4) Larger \code{micro\_batch\_tokens} (allowed, memory only). (5) Validate less often, and sub-sample the readouts (logging
-only). Each changes only speed, and should be timed on the full-size step first.
+only). (1) and (2) change the experiment; (3) to (5) change only speed or logging and should be timed on the full-size step first.
 
 \section{Plan}\label{sec:plan}
 \begin{enumerate}
