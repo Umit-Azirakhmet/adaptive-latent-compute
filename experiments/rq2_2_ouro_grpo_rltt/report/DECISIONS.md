@@ -1,0 +1,72 @@
+# RQ2.2 decisions log (spec ↔ code ↔ paper)
+
+Each entry records what differed, why it matters, and what was chosen. Spec =
+`designs_to_do/RQ2.2_ouro_grpo_vs_rltt.md`. Paper = Williams, Tureci (+ Russakovsky in the
+ICML version), *Prioritize the Process, Not Just the Outcome: Rewarding Latent Thought
+Trajectories Improves Reasoning in Looped Language Models*, arXiv 2602.10520 (v1 Feb 2026,
+v3 May 2026), ICML 2026 (PMLR 306); code at github.com/jonwill8/RLTT. The paper was read
+on 2026-11-22: §3–4 equations from the v1/v3 HTML, the loss in `rltt_experiments/simple_trainer.py`
+and `verl_rltt/rltt_algos.py`. The appendix ablation table and hyperparameter table were
+read only through a summary, so re-check those numbers against the PDF before quoting them.
+
+---
+
+## D1. RLTT loop weights: uniform (main) + linear (ablation); paper's exit-PDF available as an option
+
+- **Paper:** defines three normalised weightings (Σ_t ω_t = 1): exit-PDF ω_t = p_exit(t|x)
+  from Ouro's learned exit head, progressive ω_t ∝ t^α, and uniform ω_t = 1/T_max.
+  **The paper's main setting is exit-PDF** ("We use exit-probability weighting for RLTT").
+  The appendix ablation (summary, not verbatim) shows small differences between the three
+  (MATH-500 uniform 85.0 / progressive α=1 86.8 / exit 86.0; AIME24 36.7 / 30.0 / 33.3).
+  The paper also says the weights are "deterministic given the total loop count", which
+  contradicts the input-dependent exit PDF. The code's argparse default is `uniform`; its
+  slurm launcher uses `exit_pdf`.
+- **Spec §3.2:** follow the paper; if it isn't fully specified, use uniform as main and w ∝ k as ablation.
+- **Session brief:** uniform main, linear ablation.
+- **Chosen:** keep **uniform (main)** and **linear w_k = k/10 (ablation)**, as the brief says and as the
+  configs already have. Reasons: the paper is internally inconsistent about the exit weights,
+  its own ablation shows no clear winner, and uniform keeps the gate out of the update.
+  `weights: exit_pdf` is implemented and unit-tested (per-token PDF from the frozen exit gate at the
+  position that predicts each action token, same formula as `modeling_ouro.py`, detached) in case
+  you want the paper's main setting as an extra ablation. **Open decision for Akash.**
+- Linear w ∝ k is the paper's "progressive" with α = 1.
+
+## D2. Policy-gradient form: PPO-clip per loop (spec) vs the paper's plain REINFORCE
+
+- **Paper:** no importance ratio and no clipping. J = −E[(1/g) Σ_i (1/|y_i|) Σ_j Σ_t ω_t log P^(t)(y_ij) Â_i]
+  + β KL. The verl code's docstring says "purely ON-POLICY with NO probability ratios".
+- **Spec / brief:** PPO-clip per loop, with old = the detached per-loop log-prob (on-policy).
+- **Chosen:** PPO-clip per loop, as the spec says. With the frozen shared config (1 PPO epoch,
+  1 minibatch) the update is on-policy: r_k ≡ 1, clipping never activates, and the gradient is
+  exactly the paper's −A Σ_k w_k ∇log π_k. This is unit-tested in
+  `test_on_policy_gradient_equals_paper_reinforce`. If `ppo_epochs × num_minibatches > 1`, the trainer
+  now stores per-loop old log-probs (`TurnSample.old_logprobs_per_loop`), so each loop gets its own ratio.
+
+## D3. Loss normalisation: token-mean over the optimizer step (shared trainer), not the paper's per-sequence mean
+
+- **Paper:** (1/g) Σ_i (1/|y_i|) Σ_j, i.e. a per-sequence token mean. The code disagrees with itself:
+  `simple_trainer` uses per-sequence sums, verl uses a batch token-mean.
+- **Chosen:** the shared trainer's token-mean over all action tokens in the step (RQ2.1 §4), for both GRPO
+  and RLTT. Fairness requires the same normalisation as GRPO/RQ2.1. RLTT only changes the per-token term.
+
+## D4. KL: k3 estimator on the final loop with the shared β, not the paper's β = 1e-3
+
+- **Paper:** KL on the final loop P^(T_max) only, β = 1e-3. Eq. 7 is the full-distribution KL. The
+  `simple_trainer` code uses a sampled log-ratio and appears to have the sign flipped.
+- **Chosen:** k3 per-token estimate on loop 4 vs the SFT reference (adapter disabled), with β and the
+  estimator from `configs/common/grpo_config.yaml`, identical to GRPO (spec §3.2). Unit-tested: with
+  A = 0 the RLTT gradient equals GRPO's for every weighting.
+
+## D5. Exit gate frozen; exit-PDF weights detached
+
+- **Paper/code:** `simple_trainer` does not detach the exit PDF, so the gate (and, through it, the trunk)
+  could receive gradient from the weights.
+- **Spec §3.2:** "Keep Ouro's exit-gate head frozen".
+- **Chosen:** the gate has no LoRA and no trainable parameters (checked in a test). With `exit_pdf` the
+  weights are detached constants per token.
+
+## D6. Other paper hyperparameters are NOT adopted
+
+The paper uses lr 1e-6, a 32-prompt batch, 140 steps, grad clip 0.1, AdamW-8bit and 2048-token
+completions. RQ2.2 uses `grpo_config.yaml` unchanged (fairness with RQ2.1, master plan §4). Only the
+loss plug-in differs between the GRPO and RLTT runs.

@@ -128,9 +128,14 @@ class GRPOTrainer(Trainer):
                 t.ref_logprobs = r
         multi_update = self.cfg.ppo_epochs * self.cfg.num_minibatches > 1
         if multi_update:
-            olds = score_all(self.policy, seqs, **kw)
+            per_loop = bool(getattr(self.loss_fn, "per_loop", False))  # RLTT: one ratio per loop
+            olds = score_all(self.policy, seqs, per_loop=per_loop, **kw)
             for t, o in zip(turns, olds):
-                t.old_logprobs = o
+                if per_loop:
+                    t.old_logprobs_per_loop = o
+                    t.old_logprobs = o[-1]
+                else:
+                    t.old_logprobs = o
         # else: fully on-policy single update -> ratio is exactly 1 (old = detached current)
 
     # ------------------------------------------------------------------ update

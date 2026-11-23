@@ -37,6 +37,27 @@ from alc.paths import get_paths, set_hf_offline
 HUB_MODEL_ID = "ByteDance/Ouro-1.4B"
 
 
+def exit_pdf_from_gates(gates: Sequence[torch.Tensor]) -> torch.Tensor:
+    """Exit PDF over loops from per-loop gate logits (``[..., 1]`` or ``[...]`` each) -> ``[..., d]``.
+
+    Same formula as ``OuroForCausalLM.forward`` (modeling_ouro.py): λ_i = σ(gate_i),
+    p_i = λ_i ∏_{j<i} (1 − λ_j) for i < d, and the last loop takes the remaining mass.
+    """
+    rem = None
+    pdf = []
+    for i, g in enumerate(gates):
+        g = g.squeeze(-1) if g.dim() > 0 and g.shape[-1] == 1 else g
+        lam = torch.sigmoid(g.float())
+        if rem is None:
+            rem = torch.ones_like(lam)
+        if i < len(gates) - 1:
+            pdf.append(lam * rem)
+            rem = rem * (1.0 - lam)
+        else:
+            pdf.append(rem)
+    return torch.stack(pdf, -1)
+
+
 def _default_model_path() -> str:
     return str(get_paths().base_models["ouro"])
 
@@ -205,8 +226,21 @@ class OuroEngine(HFPolicyEngine):
     # -------------------------------------------------------- hidden states
     def _loop_hidden(self, input_ids: torch.Tensor, attention_mask: torch.Tensor) -> List[torch.Tensor]:
         """All loops' post-norm hidden states (what the LM head reads), ``[B, T, H]`` each."""
+        return self._loop_hidden_and_gates(input_ids, attention_mask)[0]
+
+    def _loop_hidden_and_gates(self, input_ids: torch.Tensor,
+                               attention_mask: torch.Tensor) -> Tuple[List[torch.Tensor], List[torch.Tensor]]:
+        """Per-loop hidden states and exit-gate logits (``[B, T, 1]`` each) from one forward."""
         out = self._core()(input_ids=input_ids, attention_mask=attention_mask, use_cache=False)
-        return list(out[1])
+        return list(out[1]), list(out[2])
+
+    def _final_hidden_and_gates(self, input_ids: torch.Tensor, attention_mask: torch.Tensor,
+                                depth: int) -> Tuple[List[torch.Tensor], List[torch.Tensor]]:
+        if self.gate_mode:
+            raise NotImplementedError("logprobs in exit-gate mode are undefined; use fixed depth (gate off)")
+        hs, gates = self._loop_hidden_and_gates(input_ids, attention_mask)
+        assert len(hs) == depth == len(gates), (len(hs), len(gates), depth)
+        return hs, gates
 
     def _final_hidden(self, input_ids: torch.Tensor, attention_mask: torch.Tensor, depth: int,
                       per_loop: bool) -> List[torch.Tensor]:
