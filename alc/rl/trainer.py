@@ -139,11 +139,50 @@ class GRPOTrainer(Trainer):
         # else: fully on-policy single update -> ratio is exactly 1 (old = detached current)
 
     # ------------------------------------------------------------------ update
+    def _probe_due(self) -> bool:
+        every = int(getattr(self.cfg, "grad_probe_every", 0) or 0)
+        return bool(every) and hasattr(self.loss_fn, "capture_loop_terms") and self.step % every == 0
+
+    def _grad_probe(self, n_tok_step: int, n_tok_mb: int) -> Dict[str, float]:
+        """Per-loop gradient norms of the loss's captured loop terms (RLTT, spec §7).
+
+        Differentiates each weighted loop term (and the KL term) separately w.r.t. the LoRA
+        parameters on this micro-batch, before the normal backward (graph retained), so the
+        update itself is unchanged. Norms are rescaled to a per-token mean over this
+        micro-batch (× n_tok_step / n_tok_mb) so they are comparable across steps.
+        ``gradcos_loop{k}``: cosine between loop k's gradient and the summed policy gradient.
+        """
+        terms = list(getattr(self.loss_fn, "loop_terms", []) or [])
+        kl = getattr(self.loss_fn, "kl_term", None)
+        if not terms:
+            return {}
+        scale = n_tok_step / max(1, n_tok_mb)
+        flat: List[torch.Tensor] = []
+        out: Dict[str, float] = {}
+        for term in terms + ([kl] if kl is not None else []):
+            gs = torch.autograd.grad(term, self.params, retain_graph=True, allow_unused=True)
+            flat.append(torch.cat([(g if g is not None else torch.zeros_like(p)).float().reshape(-1)
+                                   for g, p in zip(gs, self.params)]) * scale)
+        pg = torch.stack(flat[:len(terms)]).sum(0)
+        norms = [float(f.norm()) for f in flat[:len(terms)]]
+        tot = sum(norms) or 1.0
+        for k, (f, nk) in enumerate(zip(flat, norms), start=1):
+            out[f"gradnorm_loop{k}"] = nk
+            out[f"gradfrac_loop{k}"] = nk / tot
+            out[f"gradcos_loop{k}"] = float(torch.nn.functional.cosine_similarity(f, pg, dim=0))
+        out["gradnorm_pg_probe"] = float(pg.norm())
+        if kl is not None:
+            out["gradnorm_kl_probe"] = float(flat[-1].norm())
+        out["probe_tokens"] = float(n_tok_mb)
+        return out
+
     def _update(self, eps: List[Episode], advs: List[float]) -> Dict[str, float]:
         cfg = self.cfg
         agg: Dict[str, float] = {}
         gnorms: List[float] = []
         rng = random.Random(f"minibatch-{cfg.seed}-{self.step}")
+        probe: Dict[str, float] = {}
+        do_probe = self._probe_due()  # first micro-batch of the step only
         for _epoch in range(cfg.ppo_epochs):
             order = list(range(len(eps)))
             rng.shuffle(order)
@@ -162,7 +201,19 @@ class GRPOTrainer(Trainer):
                                       reward=items[i][0].reward, group_id=items[i][0].group_id) for i in mb]
                     batch = RolloutBatch(shards, advantages=[items[i][1] for i in mb],
                                          meta={"token_normalizer": n_tok})
-                    loss, m = self.loss_fn(self.policy, batch)
+                    probing, do_probe = do_probe, False
+                    if probing:
+                        self.loss_fn.capture_loop_terms = True
+                    try:
+                        loss, m = self.loss_fn(self.policy, batch)
+                        if probing:
+                            t_p = time.time()
+                            probe = self._grad_probe(n_tok, int(m.get("n_tokens", 0)))
+                            probe["probe_s"] = time.time() - t_p
+                    finally:
+                        if probing:
+                            self.loss_fn.capture_loop_terms = False
+                            self.loss_fn.loop_terms, self.loss_fn.kl_term = [], None
                     loss.backward()
                     for key, v in m.items():
                         agg[key] = max(agg.get(key, 0.0), v) if key.endswith("_max") else agg.get(key, 0.0) + v
@@ -182,6 +233,7 @@ class GRPOTrainer(Trainer):
         out["ratio_mean"] = out.pop("ratio", 1.0)
         out["entropy"] = out.get("entropy", 0.0)
         out["kl"] = out.get("kl", 0.0)
+        out.update(probe)
         return out
 
     # ------------------------------------------------------------------ one step

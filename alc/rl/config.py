@@ -94,6 +94,11 @@ class GRPOConfig:
     keep_rollouts: bool = True              # write every training episode to rollouts.jsonl
     wandb: Dict[str, Any] = field(default_factory=lambda: {"enabled": False, "project": "alc"})
     gate: Optional[str] = None              # "g2" for the pilot: report the G2 pass check
+    # diagnostics only (never change the update): per-loop gradient norms of the loss's
+    # loop terms (RLTT, spec §7) on the first micro-batch every N steps (0 = off), and
+    # per-loop readouts of the greedy val turns (looped models, spec §7)
+    grad_probe_every: int = 0
+    val_loop_readouts: bool = True
 
     # ---- meta -----------------------------------------------------------------------
     frozen: bool = False

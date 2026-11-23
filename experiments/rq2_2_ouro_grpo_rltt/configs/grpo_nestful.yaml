@@ -4,3 +4,4 @@ run_id: rq22_ouro_grpo_nestful_curriculum_s0
 init_policy: ouro_sft
 depth: 4
 loss: grpo
+grad_probe_every: 5   # diagnostics only: per-loop grad norms (RLTT; no-op for GRPO)

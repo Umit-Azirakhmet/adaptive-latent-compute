@@ -6,3 +6,4 @@ init_policy: ouro_sft
 depth: 4
 loss: rltt
 loss_kwargs: {weights: linear}
+grad_probe_every: 5   # diagnostics only: per-loop grad norms (RLTT; no-op for GRPO)
