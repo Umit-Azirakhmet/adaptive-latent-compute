@@ -113,6 +113,12 @@ class GRPOTrainer(Trainer):
         eps = self.rollout(instances or self.val_set, greedy=True, pool=self.val_pool)
         out = episode_summary(eps)
         out["val_time_s"] = time.time() - t0
+        if self.depth and getattr(self.cfg, "val_loop_readouts", True):  # looped model: per-loop readouts
+            from alc.rl.loop_readouts import loop_readouts
+
+            self.policy.model.eval()
+            out.update(loop_readouts(self.policy, eps, depth=self.depth, env=self.cfg.env,
+                                     max_tokens=self.cfg.micro_batch_tokens, max_seqs=self.cfg.micro_batch_size))
         return out
 
     # ------------------------------------------------------------------ scoring

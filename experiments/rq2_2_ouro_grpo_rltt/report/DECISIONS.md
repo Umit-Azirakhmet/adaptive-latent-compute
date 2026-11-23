@@ -70,3 +70,25 @@ read only through a summary, so re-check those numbers against the PDF before qu
 The paper uses lr 1e-6, a 32-prompt batch, 140 steps, grad clip 0.1, AdamW-8bit and 2048-token
 completions. RQ2.2 uses `grpo_config.yaml` unchanged (fairness with RQ2.1, master plan §4). Only the
 loss plug-in differs between the GRPO and RLTT runs.
+
+## D7. Per-loop val readouts: teacher-forced scoring of the greedy val turns (both methods)
+
+- **Spec §7:** "per-loop action accuracy during training (loop 1..4 readouts on val)", loop agreement,
+  and a loop-collapse check. It doesn't say how to read a loop out.
+- **Options:** (a) free-running greedy generation at depth k for every val state: true depth-k behaviour,
+  but about 4× the val generation cost, and the post-RL depth sweep (§5, `eval_depths.py`) already does it;
+  (b) teacher-forced readout of the action loop 4 actually took: one extra no-grad forward per val turn.
+- **Chosen: (b)**, in `alc/rl/loop_readouts.py`, at every val (step 0 = SFT baseline), for GRPO and RLTT runs
+  alike (`val_loop_readouts: true`). Logged to `val_log.jsonl` as `loop/*`:
+  - `agree_loop{k}` (argmax of loop k = taken action at every action token: the spec's loop agreement) and
+    `agree_tok_loop{k}`;
+  - `logp_loop{k}` (mean log-prob of the taken action under loop k: the quantity RLTT trains directly);
+  - `acc_loop{k}`, **Sokoban only**: loop k's argmax action, decoded and parsed like the env does, is on an
+    optimal path (the solver's `optimal_actions` that the env stores in `info`; the env's strict `correct`).
+    This is real per-loop action accuracy, and `acc_loop4` ≈ `per_turn_accuracy`;
+  - `acc_lb_loop{k}`, all envs: agrees with the taken action and that action was correct. This is a lower
+    bound, used for NESTful, where checking an arbitrary call needs the live executor state;
+  - `hdelta_loop{k}` = ‖h^(k+1) − h^(k)‖/‖h^(k)‖ at action positions (loop-collapse check).
+- **Caveat:** under teacher forcing, loop k's argmax at token i is conditioned on the taken tokens before i.
+  For Sokoban (one short action word) this hardly matters. For NESTful, treat it as a readout, not as
+  depth-k generation.
