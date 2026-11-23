@@ -92,3 +92,24 @@ loss plug-in differs between the GRPO and RLTT runs.
 - **Caveat:** under teacher forcing, loop k's argmax at token i is conditioned on the taken tokens before i.
   For Sokoban (one short action word) this hardly matters. For NESTful, treat it as a readout, not as
   depth-k generation.
+
+## D8. Post-RL scripts: choices the spec leaves open
+
+- **`best_ouro` is chosen per env.** The adapters are trained per env (4 runs), so "argmax over {GRPO, RLTT}"
+  is applied to each env separately. RQ3/RQ4 need one backbone per env under this choice. **Open decision for
+  Akash** if a single checkpoint for both envs is wanted.
+- **Val success** = the last greedy val row of each finished run; `ouro_sft` = the step-0 row of the same run
+  (same episodes, same code). Unfinished runs are never eligible (status `provisional`).
+- **Tie** = difference within the 95% CI of two independent proportions. Per-episode val outcomes are not
+  logged, so a paired test is not possible; the unpaired interval is wider, so it declares more ties.
+- **G4** is checked for either method (point estimate strictly above SFT; `g4_significant` is recorded separately).
+- **RQ1's `build_oracle_labels.py` is not called for labels v2**: it overwrites RQ1's
+  `oracle_nonmonotonic.json` / `rq1_nonmonotonic.csv` and edits `artifacts/registry.yaml`. `resweep_labels.py` uses the
+  same rule and the same record format. It verifies that the state file has exactly the v1 state hashes.
+- **Eval names:** every checkpoint label has its own result directory and is bound to one policy; `--limit` runs go
+  to `eval_<split>_limitN`. Eval B appends in RQ1's script, so each (depth, env) cell has its own directory and a DONE marker.
+- **Table A "episodes to 90%"** = first val at which success ≥ SFT + 0.9·(final − SFT); blank when the run did not
+  improve over SFT (RQ2.1's collector uses 0.9·final there instead). Differs from RQ2.1, so align before comparing.
+- **No pandas:** it is not in the env and `pip install pandas` would upgrade numpy 1.26.4 → 2.5.5 (pinned), so the
+  analysis scripts are standard library + matplotlib. RQ2.1's analysis scripts need pandas and do not run in this env.
+
