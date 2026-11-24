@@ -16,6 +16,9 @@
   directory without a checkpoint (crash before the first save) → moved to ``*.aborted-<stamp>`` and restarted.
 * A crashed run is retried (resumed) up to ``--retries`` times. A failed run never stops the queue.
 * ``--set`` is applied to EVERY run, so GRPO and RLTT always get the same overrides (fairness).
+* ``qwen_grpo_sokoban`` / ``qwen_grpo_nestful`` queue the RQ2.1 dense runs (RQ2.1's own config and entry script, as a
+  subprocess) with the same ``--steps`` / ``--set``; only their adapter folder is redirected to ``<adapters>/rl``.
+* ``--go`` refuses to start when the GPU has less than ``--min-free-gb`` free.
 """
 
 from __future__ import annotations
@@ -39,14 +42,25 @@ from alc.rl.config import load_config  # noqa: E402
 
 STUDY = "rq2_2_ouro_grpo_rltt"
 CFG = f"experiments/{STUDY}/configs"
+# dense comparison runs of RQ2.1: name -> (study, entry script, config, overrides that do not touch the update)
+EXTERNAL = {f"qwen_grpo_{e}": ("rq2_1_qwen_grpo", "run_grpo.py", f"grpo_{e}", ["ckpt_root=rl"]) for e in ("sokoban", "nestful")}
 MAIN_RUNS = ["grpo_sokoban", "rltt_sokoban", "grpo_nestful", "rltt_nestful"]  # Sokoban first (spec §4)
+
+
+def entry(name: str) -> Tuple[str, str, str, List[str]]:
+    """(study, entry script, config path relative to the repo, extra overrides) of a run name."""
+    if name in EXTERNAL:
+        study, script, cfg, extra = EXTERNAL[name]
+        return study, script, f"experiments/{study}/configs/{cfg}.yaml", list(extra)
+    return STUDY, "run_rl.py", f"{CFG}/{name}.yaml", []
 
 
 def run_info(name: str, seed: Optional[int]) -> Tuple[str, Path, Path]:
     """(run_id, log dir, checkpoint root) exactly as alc.rl.cli derives them."""
-    cfg = load_config(f"{CFG}/{name}.yaml")
+    _, _, path, extra = entry(name)
+    cfg = load_config(path, dict(kv.split("=", 1) for kv in extra))
     rid = cfg.run_id if seed is None else re.sub(r"_s\d+$", "", cfg.run_id) + f"_s{seed}"
-    return rid, get_paths().outputs / STUDY / rid, rl_checkpoint_root(cfg.ckpt_root)
+    return rid, get_paths().outputs / cfg.study / rid, rl_checkpoint_root(cfg.ckpt_root)
 
 
 def latest_checkpoint(ckpt_root: Path, run_id: str) -> Optional[Path]:
@@ -67,13 +81,14 @@ def plan_run(out_dir: Path, ckpt_root: Path, run_id: str) -> Tuple[str, Optional
 
 
 def command(code: Path, name: str, args, ck: Optional[Path]) -> List[str]:
-    c = [sys.executable, str(code / f"experiments/{STUDY}/scripts/run_rl.py"), "--config", f"{CFG}/{name}.yaml"]
+    study, script, path, extra = entry(name)
+    c = [sys.executable, str(code / f"experiments/{study}/scripts/{script}"), "--config", path]
     if args.seed is not None:
         c += ["--seed", str(args.seed)]
     if args.steps is not None:
         c += ["--steps", str(args.steps)]
-    if args.set:
-        c += ["--set", *args.set]
+    if args.set or extra:
+        c += ["--set", *args.set, *extra]
     return c + (["--resume", str(ck)] if ck else [])
 
 
@@ -122,6 +137,18 @@ def git(*a: str) -> str:
     return subprocess.run(["git", *a], cwd=ROOT, capture_output=True, text=True).stdout.strip()
 
 
+def gpu_free_gb() -> Optional[float]:
+    """Free memory of the GPU the runs will use (``configs/common/paths.yaml`` device); None if unknown."""
+    try:
+        idx = get_paths().device.split(":")[1] if ":" in get_paths().device else "0"
+        vis = [x for x in os.environ.get("CUDA_VISIBLE_DEVICES", "").split(",") if x.strip()]
+        out = subprocess.run(["nvidia-smi", "-i", vis[int(idx)] if vis else idx, "--query-gpu=memory.free",
+                              "--format=csv,noheader,nounits"], capture_output=True, text=True).stdout
+        return float(out.strip().splitlines()[0]) / 1024
+    except (OSError, ValueError, IndexError):
+        return None
+
+
 def parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--runs", nargs="+", default=MAIN_RUNS, help="config names without .yaml")
@@ -130,6 +157,7 @@ def parser() -> argparse.ArgumentParser:
     ap.add_argument("--steps", type=int, default=None, help="same for every run (matched rollout budget)")
     ap.add_argument("--set", nargs="*", default=[], help="overrides for EVERY run, key=value")
     ap.add_argument("--retries", type=int, default=2)
+    ap.add_argument("--min-free-gb", type=float, default=40.0, help="refuse --go below this free GPU memory (0 = off)")
     ap.add_argument("--allow-dirty", action="store_true")
     ap.add_argument("--go", action="store_true", help="actually launch")
     ap.add_argument("--supervise", default=None, help=argparse.SUPPRESS)  # internal: launch dir
@@ -154,6 +182,10 @@ def main(argv=None) -> int:
         return 0
     if dirty and not args.allow_dirty:
         print("refusing to launch from a dirty git tree; commit first or pass --allow-dirty")
+        return 2
+    free = gpu_free_gb()
+    if args.min_free_gb and free is not None and free < args.min_free_gb:
+        print(f"refusing to launch: only {free:.1f} GB free on the GPU (need {args.min_free_gb:.0f}; --min-free-gb)")
         return 2
     d = get_paths().outputs / STUDY / "launch" / f"{dt.datetime.now():%Y%m%d-%H%M%S}"
     (d / "code").mkdir(parents=True)
