@@ -1,0 +1,45 @@
+\section{Qualitative analysis}\label{sec:qual}
+All boards below are validation boards (greedy play). They are the \emph{first} board in validation order in each category, so they were not picked by hand. Test boards were not touched.
+
+\subsection{Every board, before and after}
+\fig{svg_outcome_map}{Each square is one of the 300 validation boards, in the same position in all three maps.}{fig:map}
+Ouro: of the 300 boards, \cntBothFix\ are newly solved by both methods, \cntOnlyGrpo\ by GRPO only and \cntOnlyRltt\ by RLTT only; \cntRegBoth\ are lost by both, \cntRegGrpo\ by GRPO only and \cntRegRltt\ by RLTT only; \cntAllSolve\ are solved by all three Ouro models and \cntAllFail\ by none.
+The two RL methods mostly change the same boards. The move sequence is identical on \sameSeq\ of 300 boards for GRPO and RLTT (GRPO vs.\ SFT: \sameSeqSftGrpo; RLTT vs.\ SFT: \sameSeqSftRltt).
+
+\fig{svg_paths_before_after}{The same boards played by all five models (line: path of the player).}{fig:paths}
+
+\subsection{Ouro: before, GRPO, RLTT}
+\filmfig{svg_film_both_fix_easy}{Both methods fix an easy board. SFT pushes the box to the left edge, where it can no longer reach the target. GRPO still makes one detour; RLTT finds the shortest solution.}{fig:f1}
+\filmfig{svg_film_both_fix_medium}{Both methods fix a medium board: SFT pushes the second box past its target's column, where it cannot be brought back.}{fig:f2}
+\filmfig{svg_film_only_rltt}{RLTT only. GRPO reaches a position that looks useful and then pushes the box down, away from the target, where it cannot be brought back. RLTT goes round and pushes it up.}{fig:f3}
+\filmfig{svg_film_only_grpo}{GRPO only. SFT repeats one blocked push. RLTT plays the same first 10 moves as GRPO, then Up instead of Right, and never gets close again (distance 5 at move 10, 8 at the end).}{fig:f4}
+\filmfig{svg_film_regression}{A regression: SFT solved it in 8 moves; both RL models push the box up on move 2, after which it cannot be solved, and then mostly repeat Up.}{fig:f5}
+\filmfig{svg_film_all_fail_hard}{A hard board that all three Ouro models fail: one push to the left makes the board unsolvable (all three models make it, at move 6 or 8).}{fig:f6}
+
+\subsection{Qwen: before and after GRPO}
+\filmfig{svg_film_qwen_fix}{Qwen fixes an easy board. Same board as in Figure~\ref{fig:f1}.}{fig:q1}
+\filmfig{svg_film_qwen_fix_medium}{Qwen SFT repeats one blocked move 14 times. After GRPO it recovers and solves the board.}{fig:q2}
+\filmfig{svg_film_qwen_regression}{A regression of Qwen.}{fig:q3}
+
+\subsection{Why episodes fail}\label{sec:stuck}
+Failed episodes are classified by the first rule that matches: \textbf{deadlock} (an exact solver finds no solution from the final position), \textbf{repeats} (four or more identical moves in a row), \textbf{circles} (at most half of the positions are new), \textbf{other}.
+\fig{bars_failure_modes}{How validation episodes end.}{fig:fail}
+\widetab{failures}{How validation episodes end, out of 300. No-effect moves: moves that changed nothing. Extra moves: above the shortest solution, for solved boards.}{tab:fail}
+\widetab{stuck}{Episodes that are stuck (four or more identical moves in a row), split by how they ended.}{tab:stuck}
+\widetab{flips}{What changed: earlier ending of newly solved boards, new ending of newly failed boards.}{tab:flips}
+\begin{itemize}
+\item \textbf{Qwen:} of the 108 SFT episodes that ended repeating, \qRepSolved\ are solved after GRPO, \qRepDead\ now end in deadlock and \qRepRep\ still repeat. Moving more means meeting irreversible pushes more often: deadlock rises from 105 to 139.
+\item \textbf{Ouro:} deadlock stays at 140, 140 and 142 of 300 and is the dominant failure (and of Qwen GRPO). RL still changes boards underneath: of the \ogWon\ boards GRPO newly solves, \ogWonDead\ were deadlocks, and of the \ogLost\ it loses, \ogLostDead\ are now deadlocks (RLTT: \orWonDead\ of \orWon\ and \orLostDead\ of \orLost). Of the 128 stuck SFT episodes, \osStuckDead\ were \emph{already deadlocked}, and only \osStuckOpen\ still had a solution.
+RLTT reduces stuck episodes by 47 (128 to 81), of which 31 are deadlocked ones: repeating less after a lost push cannot win the board, so about two thirds of that change is cosmetic.
+\item \textbf{The fatal push comes early}: median move \osDeadTurn\ for all Ouro models, \qsDeadTurn\ and \qgDeadTurn\ for Qwen before and after.
+\end{itemize}
+\fig{forest_echo}{Change in stuck episodes (paired). RLTT repeats less than GRPO. The metric was chosen after seeing the data and tested on one seed.}{fig:echof}
+\smalltab{paired_echo}{Stuck episodes, paired.}{tab:echo}
+
+\subsection{Where a move goes wrong}
+\fig{bars_turn_type_accuracy}{Share of optimal moves by type of turn.}{fig:tt}
+\widetab{turn_types}{Optimal moves by turn type in \% (number of turns). Planning: first turn, or first turn after a box reached a target. Dependency: the best move is a push. Routine: the best move is walking. Recovery: the previous move was not optimal (or invalid).}{tab:tt}
+\begin{itemize}
+\item \textbf{Recovery is the weak point:} 3--7\% for every model. Models rarely get back on track after a mistake. The turn counts depend on each model's own play, so the groups differ between models.
+\item \textbf{RL changes routine moves most} (Ouro 51 to 58 and 55\%, Qwen 40 to 46\%) and planning hardly at all. Dependency (push) turns fall slightly (Ouro 92 to 90 and 86\%, Qwen 89 to 86\%). These are unpaired shares.
+\end{itemize}

@@ -1,0 +1,44 @@
+% Numbers, tables and figures come from analysis/sokoban_report/make_all.py; do not edit them by hand.
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb,graphicx,booktabs,xcolor,caption}
+\usepackage[colorlinks=true,citecolor=blue,linkcolor=blue,urlcolor=blue]{hyperref}
+\usepackage{enumitem,float,tabularx}
+\usepackage[section]{placeins}
+\setcounter{tocdepth}{1}
+\renewcommand{\topfraction}{.92}\renewcommand{\bottomfraction}{.85}\renewcommand{\textfraction}{.05}\renewcommand{\floatpagefraction}{.75}\setcounter{topnumber}{4}\setcounter{totalnumber}{6}
+\setlist{nosep,leftmargin=*}
+\captionsetup{font=small,labelfont=bf}
+\input{numbers}
+\newcommand{\code}[1]{\texttt{#1}}
+\newsavebox{\tabbox}
+\newcommand{\fittab}[1]{\sbox{\tabbox}{\small\input{tables/#1}}\ifdim\wd\tabbox>\textwidth\resizebox{\textwidth}{!}{\usebox{\tabbox}}\else\usebox{\tabbox}\fi}
+\newcommand{\fig}[4][1]{\begin{figure}[!htb]\centering\includegraphics[width=#1\textwidth]{figures/#2}\caption{#3}\label{#4}\end{figure}}
+\newcommand{\filmfig}[3]{\begin{figure}[H]\centering\includegraphics[width=.95\textwidth]{figures/#1}\caption{#2}\label{#3}\end{figure}}
+\newcommand{\widetab}[3]{\begin{table}[!htb]\centering\caption{#2}\label{#3}\fittab{#1}\end{table}}
+\newcommand{\smalltab}[3]{\widetab{#1}{#2}{#3}}
+\newcommand{\longtab}[3]{\begin{table}[p]\centering\caption{#2}\label{#3}\resizebox{.9\textwidth}{!}{\input{tables/#1}}\end{table}}
+\let\oldsubsection\subsection
+\renewcommand{\subsection}{\FloatBarrier\oldsubsection}
+\title{RQ2.1 and RQ2.2 on Sokoban\\[2pt]\large GRPO and RLTT after 50 training steps: method, results and analysis}
+\author{}
+\date{25 November 2026}
+\sloppy
+\begin{document}
+\maketitle
+\input{sections/summary}
+{\small\tableofcontents}
+\input{sections/setup}
+\input{sections/work}
+\input{sections/results}
+\input{sections/training}
+\input{sections/loops}
+\input{sections/qualitative}
+\input{sections/verdict}
+\appendix
+\input{sections/prompt}
+\input{sections/appendix}
+\input{sections/bib}
+\end{document}

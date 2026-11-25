@@ -1,0 +1,11 @@
+\section{What was built and checked}
+\begin{itemize}
+\item \textbf{RQ2.1.} Shared RL trainer (\code{alc/rl}): GRPO loss, group advantages, batched rollouts, curriculum, logging, resume; Qwen run.
+\item \textbf{RQ2.2.} RLTT loss with exit-PDF, linear and uniform weights; per-loop gradient probe; per-loop validation readouts; batched Ouro generation
+(it needed a cache fix); launcher, status and best-checkpoint scripts. Choices where the design and the paper differ are in \code{DECISIONS.md} (D1--D12).
+\item \textbf{Checks.} The loss was unit-tested: RLTT with all weight on loop 4 is exactly GRPO, and on-policy RLTT equals the paper's update.
+Batched play matches one-by-one play on 126 of 129 states in bf16 and 129 of 129 in float32.
+\item \textbf{For this report.} The training logs keep validation totals but not per-board results. I replayed all 300 validation boards with the five checkpoints
+(inference only, no training) to get trajectories. Every replay reproduces its logged count (Table~\ref{tab:check}). This makes the paired tests possible.
+\end{itemize}
+\smalltab{check}{Validation replay against the run logs (300 boards each).}{tab:check}

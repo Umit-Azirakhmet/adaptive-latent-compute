@@ -1,0 +1,20 @@
+\section{Why RLTT behaves like GRPO}\label{sec:loops}
+\fig{svg_grpo_vs_rltt_loops}{Where each loss acts. Both use the same shared weights, so a gradient at any loop changes all loops.}{fig:svgloops}
+\subsection{Loss weight is not gradient}
+\begin{figure}[!htb]\centering\includegraphics[width=.62\textwidth]{figures/bars_rltt_weight_vs_gradient}\caption{Share of loss weight and of gradient norm per loop in RLTT.}\label{fig:wvg}\end{figure}
+\smalltab{grad_share}{Gradient share by probe (one random micro-batch every 5 steps; \probeTokMin--\probeTokMax\ tokens each). Loop 4 cosine: similarity of the loop-4 gradient to the full RLTT gradient.}{tab:grad}
+\begin{itemize}
+\item Weights: \wOne/\wTwo/\wThree/\wFour\% on loops 1--4. Gradient: \gOne/\gTwo/\gThree/\gFour\% (loop 4 range \gFourMin--\gFourMax\%). The RLTT gradient is almost parallel to the loop-4 gradient (cosine at least \cosFourMin).
+\item \textbf{The cause was not tested.} One candidate: a loop-4 gradient reaches the shared block through all four of its applications, a loop-1 gradient through one. Another: the early readouts are poor (Table~\ref{tab:loops}), so their gradients may point in many directions. The probe measures \emph{shares}; it cannot say what an isolated early-loop signal would do.
+\item \textbf{Consequence.} With exit-PDF weights on this task, RLTT should act almost like GRPO, and it does. Linear weights (more weight on early loops) were implemented but not run.
+\end{itemize}
+\subsection{What each loop predicts}
+\fig{bars_loop_readouts}{Loop readouts on validation before and after RL. Left: is the loop's favourite move optimal. Middle: does it agree with the move that was played. Right: relative change of the hidden state from loop $k$ to $k+1$.}{fig:readouts}
+\widetab{loops}{Loop readouts (teacher-forced on the greedy validation turns).}{tab:loops}
+\fig{loop_accuracy_curves}{Loop readout accuracy during training.}{fig:loopacc}
+\fig{rltt_per_loop_training}{RLTT during training: loss weight, log-probability of the played action, entropy and gradient share per loop.}{fig:rlttloops}
+\begin{itemize}
+\item \textbf{Loops 3 and 4 improve by similar amounts with both methods} (optimal-move rate 24.5 to 27.1 and 27.5 at loop 3; 24.2 to 26.2 and 27.3 at loop 4). GRPO improves loop 3 although it never trains it directly: the weights are shared.
+\item \textbf{RLTT makes earlier loops agree more with the final move}: loop 2, 27\% to 32\% (GRPO) and 35\% (RLTT); loop 3, 67\% to 70\% and 74\%. Loops 1 and 2 do not choose better moves (11--12\% and 20\%).
+\item The hidden state keeps changing between loops as before, so there is no loop collapse.
+\end{itemize}

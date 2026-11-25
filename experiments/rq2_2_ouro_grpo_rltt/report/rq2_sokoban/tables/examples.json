@@ -1,0 +1,18 @@
+{
+ "films": {
+  "svg_film_both_fix_easy": "sokoban-easy-100002",
+  "svg_film_both_fix_medium": "sokoban-medium-100027",
+  "svg_film_only_grpo": "sokoban-medium-100048",
+  "svg_film_only_rltt": "sokoban-easy-100030",
+  "svg_film_regression": "sokoban-easy-100066",
+  "svg_film_all_fail_hard": "sokoban-hard-100000",
+  "svg_film_qwen_fix": "sokoban-easy-100002",
+  "svg_film_qwen_fix_medium": "sokoban-medium-100000",
+  "svg_film_qwen_regression": "sokoban-easy-100004"
+ },
+ "paths": [
+  "sokoban-easy-100010  (first unused easy board that Ouro SFT fails and Ouro GRPO solves; shortest 2)",
+  "sokoban-medium-100046  (first unused medium board that Ouro SFT fails and Ouro GRPO solves; shortest 7)",
+  "sokoban-hard-100025  (first unused hard board that Ouro SFT fails and Ouro GRPO solves; shortest 11)"
+ ]
+}

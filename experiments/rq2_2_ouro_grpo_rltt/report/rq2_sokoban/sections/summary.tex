@@ -1,0 +1,34 @@
+\section*{Summary}
+\textbf{What we did.} We trained three models on Sokoban for 50 RL steps (6{,}400 episodes each, one seed): Qwen3-1.7B with GRPO (RQ2.1), and
+Ouro-1.4B, a model that loops its layers four times, with GRPO and with RLTT (RQ2.2). All three played the same boards with the same settings.
+We then tested on 300 fixed validation boards, greedily, before and after training. Test boards were not used.
+
+\begin{table}[H]\centering\footnotesize
+\begin{tabular}{lrrrrr}
+\toprule
+ & Before (SFT) & After RL & New solves / losses & Difference & McNemar $p$\\\midrule
+Qwen, GRPO & \qgBefore\% & \qgAfter\% & \qgWon\ / \qgLost & \qgDiff\ $\pm$ \qgHalf & \qgP\\
+Ouro, GRPO & \ogBefore\% & \ogAfter\% & \ogWon\ / \ogLost & \ogDiff\ $\pm$ \ogHalf & \ogP\\
+Ouro, RLTT & \orBefore\% & \orAfter\% & \orWon\ / \orLost & \orDiff\ $\pm$ \orHalf & \orP\\
+Ouro, RLTT vs.\ GRPO & \ogAfter\% & \orAfter\% & \rgWon\ / \rgLost & \rgDiff\ $\pm$ \rgHalf & \rgP\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{enumerate}
+\item \textbf{GRPO clearly improved Qwen} (\qgDiff\ points). Ouro also moved up with both methods, but those gains are not statistically clear. The SFT-trained Ouro
+starts above the RL-trained Qwen.
+\item \textbf{RLTT and GRPO solve about the same number of boards on Ouro (123 and 125).} They give the same outcome on \sameOutcome\ of 300 boards. This seed gives no support for H2
+(RLTT learns faster and more stably).
+\item \textbf{Why they are so alike:} RLTT gives loops 1--3 more than half of the loss weight, but loop 4 supplies \gFour\% of the gradient (mean of \nProbes\ probes).
+RLTT with these weights is close to GRPO.
+\item \textbf{RLTT differs in one behaviour:} it repeats moves less (stuck in \orEchoAfter\% of episodes, against \ogEchoAfter\% for GRPO and \orEchoBefore\% for SFT).
+That did not win more boards: most stuck episodes were already lost (Section~\ref{sec:stuck}).
+\item \textbf{The main remaining failure is an irreversible push.} About 47\% of Ouro's episodes end deadlocked before and after RL, and the fatal
+move comes early (median: move \osDeadTurn). RL fixes some of these boards and creates about as many new ones, so the total does not move.
+\item \textbf{The loss curve is not a learning curve} (Section~\ref{sec:lossread}); success and reward are.
+\end{enumerate}
+\textbf{Two corrections to what I said earlier.} (1) I called Qwen's gain ``just short of conclusive''. That used an unpaired test; on the same boards the paired test gives $p$ \qgP.
+(2) I said gate G4 ``looks unmet''. By the agreed rule (GRPO or RLTT above \code{ouro\_sft}, point estimate) it passes; the gain is just not statistically significant.
+
+\textbf{Read with care:} one seed, 50 steps instead of the planned 200, a configuration that was not frozen by the G2 pilot, and validation boards only.

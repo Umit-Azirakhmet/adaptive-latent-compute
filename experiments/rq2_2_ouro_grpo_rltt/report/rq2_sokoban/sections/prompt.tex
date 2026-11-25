@@ -1,0 +1,32 @@
+\section{The exact prompt}\label{app:prompt}
+Both models get the same messages. This is the first turn of validation board \code{sokoban-easy-100000}:
+{\footnotesize
+\begin{verbatim}
+[system]
+You're a helpful assistant. You are solving the Sokoban puzzle.
+You are the player and you need to push all boxes to targets.
+When you are right next to a box, you can push it by moving in the same direction.
+You cannot push a box through a wall, and you cannot pull a box.
+Grid legend: #=wall, _=empty, O=target, X=box, v=box on target, P=player, S=player on target.
+Find P (player), X (box), and O (target). Choose the move that pushes X onto O
+(or moves P beside X first).
+Valid action tokens (exactly these spellings): Up, Down, Left, Right.
+Format: put ONE action inside <answer>...</answer> (or two joined by ||).
+Format demos only (NOT solutions): <answer>Up</answer> <answer>Down</answer>
+<answer>Left</answer> <answer>Right</answer>.
+Read the CURRENT grid and pick the correct direction. No explanations.
+Respond with EXACTLY this format and no other text: <answer> [your answer] </answer>
+[user]
+Current state:
+######
+#___##
+#___##
+#___##
+#P_XO#
+######
+Legend: # wall | _ empty | O target | X box | v box-on-target | P player | S player-on-target
+Actions left this episode: 10.
+[assistant, prefilled]
+<answer>
+\end{verbatim}}
+Lines are wrapped here to fit the page, and the check mark that stands for ``box on target'' is printed as \code{v}. Later turns repeat all earlier boards and answers before the current board. Generation stops at \code{</answer>}.

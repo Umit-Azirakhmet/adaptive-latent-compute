@@ -1,0 +1,36 @@
+\section{Training curves}\label{sec:training}
+\subsection{Loss}
+\fig{training_loss}{Loss in training. Thick: 5-step mean; thin: raw. The total loss is the policy-gradient loss plus $\beta\cdot\mathrm{KL}$, and the KL term never exceeds 0.00083, so the two left panels look the same. The drop at step 16 is the curriculum change, not learning.}{fig:loss}
+The loss value is $-\sum n_jA_j/\sum n_j$ (Section~\ref{sec:lossread}). The GRPO and RLTT curves overlap because both compute the same function of the same kind of episodes. It drops when the boards become harder because more attempts run to
+the turn limit and contribute more equally long episodes. Nothing in the curve says that the policy got better.
+
+\subsection{Reward, success and length}
+\fig{training_outcome}{Training episodes, sampled at $T=1$. The boards get harder at steps 16 and 36, so a falling curve is expected. Compare runs at the same step, not steps with each other.}{fig:outcome}
+\fig{bars_train_success_by_difficulty}{Training success by phase and difficulty.}{fig:trainbars}
+\widetab{train_phases}{Training means by curriculum phase.}{tab:phases}
+
+\subsection{Stability}
+\fig{training_stability}{Stability of the updates.}{fig:stab}
+\begin{itemize}
+\item \textbf{Gradients never hit the clip} (1.0): largest norm 0.48 (Ouro GRPO), 0.62 (RLTT), 0.31 (Qwen). No logged value was non-finite and no run collapsed.
+\item \textbf{RLTT moves further from SFT.} In steps 36--50 its KL is \orKLlate\ against \ogKLlate\ for GRPO, and its entropy \orEntLate\ against \ogEntLate. Its gradient norm is also slightly higher.
+On these numbers RLTT is not more stable; GRPO is the calmer run. Reward variance is about the same.
+\item \textbf{The KL penalty is almost inactive.} At $\beta=0.02$ it is \ogKLshare--\orKLshare\% of the loss in the last phase.
+\end{itemize}
+
+\subsection{What the advantages see}
+\fig{bars_group_mix}{Groups of 8 attempts by outcome in each phase. Mixed groups carry the success signal. Dropped groups have equal rewards.}{fig:mix}
+\widetab{group_mix}{The same numbers.}{tab:mix}
+\begin{itemize}
+\item Only about half of the groups are mixed in the last phase. About a quarter are all-failed but kept: their rewards differ only through shaping (boxes on target, moves, format), so they teach shaping, not solving.
+\item In a group where all 8 attempts succeed, the slower one can still get a strongly negative advantage, although it succeeded (Ouro GRPO: \allSolvedGroups\ such groups, lowest advantage \allSolvedMinAdv).
+\end{itemize}
+
+\subsection{RLTT against GRPO on the same training boards}
+\fig{paired_train_rltt_minus_grpo}{RLTT minus GRPO on the same boards, by phase (95\% intervals over boards).}{fig:ptrain}
+\smalltab{paired_train}{The same numbers. Six intervals were computed and one excludes zero, and stuck was chosen as a metric after looking at validation. Treat as a hint.}{tab:ptrain}
+
+\subsection{Compute}
+\fig{bars_compute}{Cost of the runs.}{fig:compute}
+\widetab{compute}{Compute. Ouro's loops cost about four times the FLOPs per validation episode.}{tab:compute}
+RLTT costs the same as GRPO: the extra loop readouts are small next to the rollouts and the forward and backward passes. The Ouro runs take about four times as long as Qwen.

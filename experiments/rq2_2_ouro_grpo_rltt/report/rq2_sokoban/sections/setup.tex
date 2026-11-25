@@ -1,0 +1,142 @@
+\section{Questions and setup}\label{sec:setup}
+\subsection{What is compared}
+\textbf{RQ2.1} trains a normal (``dense'') model, Qwen3-1.7B-Base~\cite{qwen3}, with GRPO~\cite{deepseekmath}. It is the baseline and it fixes the shared trainer and settings.
+\textbf{RQ2.2} trains a looped model, Ouro-1.4B~\cite{ouro}, which applies one 24-layer block four times before choosing each token. It asks whether
+the reward signal should go to the last loop only (\textbf{GRPO}) or to every loop (\textbf{RLTT}). The hypothesis (H2) is that RLTT learns
+faster and more stably. The design calls H2 refuted if both reach the same success with similar stability and sample efficiency.
+
+\begin{table}[H]\centering\small
+\caption{The three runs. Everything not listed is identical, including the boards played at every step.}\label{tab:runs}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{3.3cm}XXX}
+\toprule
+ & Qwen GRPO (RQ2.1) & Ouro GRPO (RQ2.2) & Ouro RLTT (RQ2.2)\\\midrule
+Run id & \code{rq21\_qwen\_grpo\_ sokoban\_curriculum\_s0} & \code{rq22\_ouro\_grpo\_ sokoban\_curriculum\_s0} & \code{rq22\_ouro\_rltt\_ sokoban\_curriculum\_s0}\\
+Start (and KL reference) & \code{qwen\_sft} & \code{ouro\_sft} & \code{ouro\_sft}\\
+Network & 28 layers, width 2048, 1 pass & 24 shared layers, width 2048, 4 loops, gate off & same as GRPO\\
+Loss & GRPO & GRPO on loop 4 & RLTT on loops 1--4, exit-PDF weights\\
+Trainable (LoRA) & 17.4\,M (1.00\%) & 15.1\,M (1.04\%) & 15.1\,M (1.04\%)\\
+Steps, episodes & 50, 6{,}400 & 50, 6{,}400 & 50, 6{,}400\\
+Seed & 0 & 0 & 0\\
+\bottomrule
+\end{tabularx}
+\end{table}
+The resolved configurations of the three runs were compared field by field. GRPO and RLTT on Ouro differ only in the loss (and the run name). Qwen also differs in
+memory and diagnostic settings (\code{rollout\_batch\_tokens}, how batching is switched on, the gradient probe), which do not change the update.
+All runs used commit \code{b978a60}, bf16 and one A100 80\,GB.
+
+\subsection{The task}
+\begin{figure}[H]\centering\includegraphics[width=\textwidth]{figures/svg_board_explained}
+\caption{Sokoban as the model plays it. The full prompt is in Appendix~\ref{app:prompt}.}\label{fig:board}\end{figure}
+\begin{table}[H]\centering\small
+\caption{Difficulty levels. Boards that cannot be solved within the turn limit are excluded by an exact solver.}
+\begin{tabular}{lrrrr}
+\toprule
+Level & Grid & Boxes & Generator search depth & Turn limit\\\midrule
+Easy & $6\times6$ & 1 & 10 & 10\\
+Medium & $7\times7$ & 2 & 20 & 15\\
+Hard & $8\times8$ & 2 & 30 & 20\\
+\bottomrule
+\end{tabular}
+\end{table}
+\begin{itemize}
+\item \textbf{One move per turn.} The model sees the whole history, then writes one word after the prefilled \code{<answer>}, with no reasoning text. In the normal case a turn is 4 tokens
+(for example \code{Up}, \code{</}, \code{answer}, \code{>}); only the first one is a real choice.
+\item \textbf{Training boards:} generated from seeds 0--99{,}999. \textbf{Validation boards:} a fixed set of 300 (the first 100 easy, 100 medium and 100 hard seeds of the validation split).
+\textbf{Test boards were not used.}
+\item \textbf{Starting models:} both were fine-tuned (SFT) on the same solver trajectories: LoRA~\cite{lora} $r=16$, one epoch, 833 steps, lr $10^{-4}$, batch 16, loss on action tokens only.
+\end{itemize}
+
+\subsection{One training step}
+\begin{figure}[H]\centering\includegraphics[width=.97\textwidth]{figures/svg_training_step}
+\caption{The training loop. GRPO and RLTT on Ouro differ only in the orange box.}\label{fig:step}\end{figure}
+\textbf{Curriculum} (fractions of the 50 steps): steps 1--15 easy only; 16--35 half easy, half medium; 36--50 40\% easy, 40\% medium, 20\% hard.
+The boards are drawn from a generator seeded by (seed, step), so all three runs played \emph{the same} 800 board slots in the same order (checked in the logs).
+\section{The maths}\label{sec:maths}
+\subsection{Reward and advantage}
+Episode $j$ with turns $t=1..T_j$ gets
+\begin{equation}
+R_j=\underbrace{1.0\cdot\mathbf 1[\text{solved}]}_{\text{success}}+\underbrace{0.1\,(\#\text{box on}-\#\text{box off})}_{\text{boxes}}
+-\underbrace{0.01\,\#\text{valid moves}}_{\text{moves}}-\underbrace{0.1\,\#\text{invalid answers}}_{\text{format}} .
+\end{equation}
+Each step plays $B=16$ boards $G=8$ times. Within the group $g$ of 8 attempts at one board,
+\begin{equation}
+A_j=\frac{R_j-\bar R_g}{s_g+10^{-6}},\qquad \bar R_g=\tfrac1G\textstyle\sum_{j\in g}R_j,\qquad s_g^2=\tfrac{1}{G-1}\sum_{j\in g}(R_j-\bar R_g)^2 .
+\label{eq:adv}
+\end{equation}
+A group whose 8 rewards are equal carries no information and is dropped. Every action token of episode $j$, in every turn, uses the same $A_j$. Prompts and board
+texts are masked: only tokens the model generated get a gradient.
+
+\subsection{GRPO}
+Let $\mathcal T$ be the $N$ action tokens of the kept episodes in a step, $\pi_\theta$ the policy (for Ouro, the prediction after loop $K=4$), $\pi_{\text{ref}}$ the SFT model
+and $r_t=\pi_\theta(a_t)/\pi_{\text{old}}(a_t)$. The loss (with a PPO clip~\cite{ppo}) is
+\begin{align}
+\mathcal L_{\text{GRPO}}(\theta)&=\frac1N\sum_{t\in\mathcal T}\Big[\,\ell_{\text{clip}}(r_t,A_{j(t)})+\beta\,\widehat{\mathrm{KL}}_t\Big],\label{eq:grpo}\\
+\ell_{\text{clip}}(r,A)&=-\min\!\big(rA,\ \operatorname{clip}(r,1-\epsilon,1+\epsilon)\,A\big),\qquad \epsilon=0.2,\\
+\widehat{\mathrm{KL}}_t&=e^{d_t}-d_t-1,\qquad d_t=\log\pi_{\text{ref}}(a_t)-\log\pi_\theta(a_t),\qquad\beta=0.02 .\label{eq:kl}
+\end{align}
+$\widehat{\mathrm{KL}}$ is the ``k3'' estimate of $\mathrm{KL}(\pi_\theta\,\|\,\pi_{\text{ref}})$ from samples of $\pi_\theta$; it is never negative. The mean runs over all action tokens of the step,
+so a long episode counts more than a short one.
+
+\paragraph{What clipping does here: nothing.} The batch is used for one update (1 epoch, 1 minibatch), so $\pi_{\text{old}}$ is the current policy, $r_t=1$, and the clip never acts
+(the logged ratio deviation and clip fraction are exactly 0 in every step). The gradient is then plain REINFORCE with group-normalised advantages plus the KL term:
+\begin{equation}
+\nabla_\theta\mathcal L_{\text{GRPO}}=-\frac1N\sum_{t}A_{j(t)}\,\nabla_\theta\log\pi_\theta(a_t)+\frac{\beta}{N}\sum_t\nabla_\theta\widehat{\mathrm{KL}}_t .
+\label{eq:grpograd}
+\end{equation}
+
+\subsection{RLTT}
+Ouro applies one block $K=4$ times. Let $h^{(k)}$ be the state after loop $k$ (after the final norm) and $\pi_k=\operatorname{softmax}(W h^{(k)})$ the prediction read out there with
+the shared LM head $W$, so $\pi_K$ is the policy that plays. RLTT applies the same loss at every loop with the same advantage, weighted by $w_k$:
+\begin{equation}
+\mathcal L_{\text{RLTT}}(\theta)=\frac1N\sum_{t\in\mathcal T}\Big[\sum_{k=1}^{K}w_k(t)\;\ell_{\text{clip}}\big(r_t^{(k)},A_{j(t)}\big)+\beta\,\widehat{\mathrm{KL}}^{(K)}_t\Big],
+\qquad r_t^{(k)}=\frac{\pi_k(a_t)}{\pi_{k,\text{old}}(a_t)} .\label{eq:rltt}
+\end{equation}
+The KL is on the last loop only, exactly as in GRPO. With one on-policy update all $r_t^{(k)}=1$ and
+\begin{equation}
+\nabla_\theta\mathcal L_{\text{RLTT}}=-\frac1N\sum_tA_{j(t)}\sum_{k=1}^{K}w_k(t)\,\nabla_\theta\log\pi_k(a_t)+\frac{\beta}{N}\sum_t\nabla_\theta\widehat{\mathrm{KL}}^{(K)}_t,
+\label{eq:rlttgrad}
+\end{equation}
+which is the form in the RLTT paper~\cite{rltt} (it uses no ratio and no clipping). With $w=(0,0,0,1)$ it is exactly GRPO (unit-tested: identical loss and gradients on a small Ouro).
+
+\paragraph{Weights.} The main setting, and the paper's, is the \emph{exit PDF}: the probability that Ouro's own exit gate, with logits $g_k(t)$, would stop after loop $k$,
+\begin{equation}
+\lambda_k=\sigma(g_k(t)),\qquad w_k(t)=\lambda_k\prod_{i<k}(1-\lambda_i)\ \ (k<K),\qquad w_K(t)=\prod_{i<K}(1-\lambda_i),\qquad\sum_kw_k(t)=1 .
+\end{equation}
+The gate is frozen and the weights are constants in the gradient. Linear ($w_k\propto k$) and uniform weights are implemented but were not run in full.
+
+\subsection{How to read the loss curve}\label{sec:lossread}
+Because $r_t=1$, the \emph{value} of the policy-gradient loss is
+\begin{equation}
+\mathcal L_{\text{PG}}=-\frac1N\sum_{t}A_{j(t)}=-\frac{\sum_jn_jA_j}{\sum_jn_j},\qquad n_j=\text{action tokens of episode }j .\label{eq:lossvalue}
+\end{equation}
+I recomputed it from the saved episodes: it matches the log to $1.3\times10^{-8}$ in all 150 steps. So it does not measure how good the policy is. In each group the advantages sum to zero;
+the loss is positive only because failed episodes (negative $A$) last longer and contribute more tokens. It falls when boards get harder and more attempts run to the turn limit. Equation~\ref{eq:lossvalue} also gives the same value for every loop, so RLTT's
+loss value looks like GRPO's even though the gradients differ. \textbf{Success and reward are the learning curves; the loss is not.}
+
+\section{Training details and hyperparameters}\label{sec:hyper}
+\begin{table}[H]\centering\small
+\caption{Hyperparameters (the same for all three runs, from \code{configs/common/grpo\_config.yaml} and \code{grpo\_sokoban.yaml}).}\label{tab:hyper}
+\begin{tabularx}{\textwidth}{lXlX}
+\toprule
+Setting & Value & Setting & Value\\\midrule
+Steps & 50 (config default 200) & Optimizer & AdamW, $\beta=(0.9,0.999)$, no weight decay\\
+Boards per step $B$ & 16 & Learning rate & $10^{-5}$, linear warm-up over 10 steps, then constant\\
+Attempts per board $G$ & 8 (128 episodes/step) & Gradient clip & 1.0 (never reached)\\
+Episodes in total & 6{,}400 & Clip $\epsilon$ & 0.2 (inactive)\\
+Epochs, minibatches & 1, 1 & KL $\beta$, estimator & 0.02, k3\\
+Sampling & $T=1$, top-$p$ 1, top-$k$ off & Advantage & group mean / unbiased std, $10^{-6}$\\
+Max new tokens & 16 & Zero-variance groups & dropped\\
+LoRA & $r=16$, $\alpha=32$, dropout 0 & LoRA targets & q, k, v, o, gate, up, down projections\\
+LoRA start & SFT merged into the base, new LoRA with $B=0$ & Precision & bf16, gradient checkpointing\\
+Ouro depth & 4 loops, exit gate off and frozen & RLTT weights & exit PDF (detached)\\
+Validation & greedy, 300 boards, steps 0, 10, \dots, 50 & Checkpoints & every 10 steps\\
+Micro-batch & 12{,}288 tokens / 16 sequences & Rollout batch & 64 sequences; 32{,}768 (Ouro) or 65{,}536 (Qwen) tokens\\
+\bottomrule
+\end{tabularx}
+\end{table}
+\begin{itemize}
+\item \textbf{Step 0 is exactly the SFT model} (the new LoRA starts at zero), and the KL reference is the same network with that LoRA switched off.
+\item \textbf{The config is not frozen.} The G2 pilot of the RQ2.1 plan was not run before these runs, so they are exploratory.
+\item \textbf{50 steps, not 200.} The curriculum scales with the run length and the warm-up does not: it takes 20\% of this run.
+\item \textbf{Batched rollouts on Ouro} needed a fix to its cache. Greedy actions matched one-by-one generation on 126 of 129 states in bf16 and 129 of 129 in float32.
+\end{itemize}

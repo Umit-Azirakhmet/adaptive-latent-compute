@@ -1,0 +1,11 @@
+\section{Every training step}\label{app:steps}
+\longtab{steps_ouro_grpo}{Ouro GRPO.}{tab:sog}
+\longtab{steps_ouro_rltt}{Ouro RLTT.}{tab:sor}
+\longtab{steps_qwen_grpo}{Qwen GRPO.}{tab:sqg}
+\section{Files}\label{app:files}
+\begin{itemize}
+\item \textbf{Rebuild everything:} \nolinkurl{analysis/sokoban_report/make_all.py} (in \nolinkurl{experiments/rq2_2_ouro_grpo_rltt/}), then \code{tectonic rq2\_sokoban\_report.tex}.
+\item \textbf{Separate figures:} every chart is in \nolinkurl{report/rq2_sokoban/figures/} as PDF and PNG. The illustrated figures (\code{svg\_*}) are also there as SVG sources, coded by hand in \code{boards.py}. All are stand-alone PDFs for reuse.
+\item \textbf{Replay:} \nolinkurl{scripts/val_trajectories.py}, output in \nolinkurl{outputs/rq2_2_ouro_grpo_rltt/val_trajectories/} (not in git).
+\item \textbf{Code and tests:} \nolinkurl{alc/rl}, \nolinkurl{tests/test_rq2_sokoban_report.py}, \nolinkurl{tests/test_rq22_val_trajectories.py}.
+\end{itemize}

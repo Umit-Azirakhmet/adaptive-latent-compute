@@ -153,3 +153,15 @@ relative shares across loops. Probe on/off updates agree to 1e-6 on a tiny CPU m
 - `launch_runs.py` is a dry run unless `--go`; it copies the code first, because editing configs under a running job broke
   one of the checks above. A crash before the first checkpoint (`save_every`) restarts that run from step 0.
 - GPU-hours are summed from per-step and val times, because `summary.wall_clock_h` restarts when a run is resumed.
+
+## D12. Validation replay and paired tests for the Sokoban report (2026-11-25)
+
+- **What was missing:** the runs log validation totals, not per-board results, so D8's unpaired interval was the only option.
+- **Done:** `scripts/val_trajectories.py` replays the 300 validation boards (greedy, batched, inference only) for the SFT and
+  final RL checkpoints. All five replays give the logged number of solved boards (77, 97, 115, 125, 123).
+- **Used for:** exact two-sided McNemar tests and Wald intervals on paired differences, failure types and trajectories in
+  `report/rq2_sokoban/`. The D8 rule for "tie" and G4 is unchanged; the paired result is reported next to it.
+- **Failure types** (first match): deadlock (exact solver: no solution), repeats (4+ identical moves in a row), circles
+  (at most half of the visited positions are distinct), other. "Stuck" = the 4+ identical moves rule, regardless of the ending.
+- **Caveat:** "stuck" was chosen after seeing the data; test boards were not used; p-values are not corrected.
+- **Tools:** SVG figures are converted with `rsvg-convert` from a separate conda env `alc_svg`; env `alc` is unchanged.

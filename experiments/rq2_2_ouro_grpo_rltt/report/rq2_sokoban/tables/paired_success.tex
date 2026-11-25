@@ -1,0 +1,25 @@
+\begin{tabular}{llrrrrr}
+\toprule
+Comparison & Boards & Solved & Newly solved & Newly failed & Difference (points) & McNemar $p$ \\
+\midrule
+Qwen: GRPO vs. SFT & all & 77 $\to$ 97 & 25 & 5 & +6.7 $\pm$ 3.5 & $<$0.001 \\
+ & easy & 61 $\to$ 72 & 12 & 1 & +11.0 $\pm$ 6.7 & 0.003 \\
+ & medium & 9 $\to$ 16 & 10 & 3 & +7.0 $\pm$ 6.9 & 0.092 \\
+ & hard & 7 $\to$ 9 & 3 & 1 & +2.0 $\pm$ 3.9 & 0.625 \\
+\addlinespace
+Ouro: GRPO vs. SFT & all & 115 $\to$ 125 & 19 & 9 & +3.3 $\pm$ 3.4 & 0.087 \\
+ & easy & 77 $\to$ 85 & 10 & 2 & +8.0 $\pm$ 6.6 & 0.039 \\
+ & medium & 21 $\to$ 25 & 6 & 2 & +4.0 $\pm$ 5.5 & 0.289 \\
+ & hard & 17 $\to$ 15 & 3 & 5 & $-$2.0 $\pm$ 5.5 & 0.727 \\
+\addlinespace
+Ouro: RLTT vs. SFT & all & 115 $\to$ 123 & 22 & 14 & +2.7 $\pm$ 3.9 & 0.243 \\
+ & easy & 77 $\to$ 85 & 12 & 4 & +8.0 $\pm$ 7.7 & 0.077 \\
+ & medium & 21 $\to$ 23 & 6 & 4 & +2.0 $\pm$ 6.2 & 0.754 \\
+ & hard & 17 $\to$ 15 & 4 & 6 & $-$2.0 $\pm$ 6.2 & 0.754 \\
+\addlinespace
+Ouro: RLTT vs. GRPO & all & 125 $\to$ 123 & 6 & 8 & $-$0.7 $\pm$ 2.4 & 0.791 \\
+ & easy & 85 $\to$ 85 & 2 & 2 & +0.0 $\pm$ 3.9 & 1.000 \\
+ & medium & 25 $\to$ 23 & 2 & 4 & $-$2.0 $\pm$ 4.8 & 0.688 \\
+ & hard & 15 $\to$ 15 & 2 & 2 & +0.0 $\pm$ 3.9 & 1.000 \\
+\bottomrule
+\end{tabular}

@@ -1,0 +1,25 @@
+\section{Results}\label{sec:results}
+\subsection{Validation success}
+\widetab{main_results}{Greedy validation after training (SFT: before). Solved out of 300; easy, medium and hard are out of 100 each. Optimal moves: share of turns with a shortest-path move.
+Stuck: episodes with four or more identical moves in a row.}{tab:main}
+\fig{bars_val_success}{Validation success with 95\% intervals (Wilson). The intervals describe each model alone and ignore that the boards are shared; use Table~\ref{tab:paired} for comparisons. The panels have different scales.}{fig:bars}
+\widetab{paired_success}{Paired comparisons on the same 300 boards. Newly solved: solved only after. $p$: exact two-sided McNemar test, not corrected for the number of tests.}{tab:paired}
+\fig{forest_success}{Change in validation success with paired 95\% intervals.}{fig:forest}
+\begin{itemize}
+\item \textbf{Qwen:} gains \qgDiff\ points, and it comes mostly from easy (12 newly solved, 1 newly failed) and medium (10 and 3) boards. This survives a Bonferroni correction for the four overall tests.
+\item \textbf{Ouro, GRPO:} \ogDiff\ points, $p=$ \ogP. Ouro improves on easy boards (77 to 85 solved, $p=0.039$ uncorrected) and not on hard ones (17 to 15).
+\item \textbf{Ouro, RLTT:} \orDiff\ points, $p=$ \orP.
+\item \textbf{RLTT vs.\ GRPO on Ouro:} \rgDiff\ points. The interval covers about $-3$ to $+2$, so a difference larger than that is unlikely on these boards and this seed; a small one cannot be excluded.
+\end{itemize}
+\begin{figure}[!htb]\centering\includegraphics[width=.72\textwidth]{figures/bars_boards_won_lost}\caption{Boards newly solved and newly failed after RL.}\label{fig:wonlost}\end{figure}
+
+\subsection{Learning curves on validation}
+\fig{val_learning_curves}{Validation success during training (every 10 steps; Wilson intervals).}{fig:valcurves}
+\fig{val_behaviour_curves}{Validation behaviour during training.}{fig:valbeh}
+\widetab{val_by_step}{Validation by step: success \%, stuck \% and mean reward.}{tab:valstep}
+RLTT first reaches 41.0\% at step 30 and GRPO 41.3\% at step 40. That is one validation interval and a few boards, so it is weak evidence for ``faster''. Qwen gains at every validation.
+
+\subsection{Which boards are easier to solve}
+\fig[.7]{bars_success_by_solution_length}{Validation success by length of the shortest solution. On Ouro the gain is on solutions of up to 6 moves; at 7--9 moves RL is slightly below SFT. Few boards needing 10 or more moves are solved by any model.}{fig:length}
+\fig{bars_val_behaviour}{How the models play on validation.}{fig:beh}
+Ouro's solved boards use about 0.8 extra moves in every version. Qwen's SFT model is almost always shortest when it solves (\qsBest\%); after RL it takes a little longer (\qgBest\%).

@@ -1,0 +1,26 @@
+\section{Verdict, limits and next steps}\label{sec:verdict}
+\subsection{H2 and gate G4}
+\begin{itemize}
+\item \textbf{H2 (RLTT learns faster and more stably):} not supported in this run. Final success is equal within the interval, RLTT is not clearly faster (first at 41\% one validation earlier), and it moves further from SFT than GRPO. Whether this refutes H2 depends on more seeds and on weights that really train the early loops.
+\item \textbf{G4} (GRPO or RLTT improves over \code{ouro\_sft}): met on the point estimate (125 and 123 vs.\ 115 boards solved). The scripted rule records ``significant'' separately, and it is not significant here.
+\item \textbf{RQ2.1:} GRPO improves Qwen clearly, mainly by ending repetition.
+\end{itemize}
+\subsection{Limits}
+\begin{itemize}
+\item \textbf{One seed, 50 steps.} Seed-to-seed spread is unknown. 50 steps is a quarter of the planned run, and the warm-up is 20\% of it.
+\item \textbf{Exploratory settings.} The G2 pilot was not run and the config is not frozen.
+\item \textbf{Validation only.} The same 300 boards are used for monitoring and for the final comparison. Test boards and RQ1's harness were not used.
+The 100 easy validation boards may be easier than usual: on all 500 easy validation boards, with one-by-one play, \code{ouro\_sft} solves 66.8\% and \code{qwen\_sft} 52.8\%, against 77\% and 61\% here.
+\item \textbf{Only exit-PDF weights.} Linear weights were not run; with 94\% of the gradient in loop 4 they are the test that would tell whether RLTT is different at all.
+\item \textbf{Comparison across models.} Qwen and Ouro differ in size, architecture and pretraining, so their absolute difference is not a test of looping.
+\item \textbf{The gradient probe} is 10 random micro-batches with few tokens. The loop readouts are teacher-forced, so they read loops on the path that loop 4 played.
+\item \textbf{Multiple comparisons.} $p$-values in the tables are not corrected.
+\end{itemize}
+\subsection{Next steps}
+\begin{enumerate}
+\item \textbf{Ouro linear-weight RLTT run} (about 12\,h): the direct test of RLTT on this task.
+\item \textbf{More seeds} for Ouro GRPO and RLTT. The paired intervals here are about $\pm$2.4 to 3.9 points wide, so one seed of 300 boards cannot resolve smaller differences.
+\item \textbf{200 steps with the config frozen after a G2 pilot}.
+\item \textbf{Target deadlock:} reward or data that penalises unsolvable pushes, or a solver-based shaping term, because it is the main failure.
+\item \textbf{Check depth 1--3 against depth 4} (the adapters are trained at depth 4).
+\end{enumerate}
