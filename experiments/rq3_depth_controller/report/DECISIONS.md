@@ -38,3 +38,10 @@ why, what was chosen. Decisions marked (Akash) were made by Akash on the date gi
 
 ## R6. Budget input in single-agent RQ3: constant 1.0
 - Spec §3 allows omitting it. The input slot is kept (2065-d input) so RQ4 can feed b_t/B; RQ3 feeds 1.0.
+
+## R7. Pooled span = last user message (not the env's `obs_text`)
+- Spec §3: "mean-pool of h^(1) over the current observation's tokens". RQ1's saved states rebuild contexts with
+  `obs_text` = the whole last user message; the live Sokoban env sets `obs_text` = the grid only (no legend /
+  "actions left"). Mixing both would make cached evaluation features differ from training features.
+- Chosen: always pool over the last user message (`alc.controller.features.controller_obs_text`). For Sokoban
+  that is "Current state:" + grid + legend + actions left; for NESTful it is the latest tool output / question.
