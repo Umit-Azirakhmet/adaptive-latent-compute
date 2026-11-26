@@ -1,0 +1,70 @@
+{
+  "created": "2026-11-26T00:47:46",
+  "split": "val",
+  "states_file": "/home/achowd10/biml_RL_research/biml_rq_3_4/adaptive-latent-compute/outputs/rq3_depth_controller/val_labels/eval_b_states_val.jsonl",
+  "n_states_file": 8985,
+  "sokoban_source": "batched (build_val_labels.py score-sokoban)",
+  "nestful_source": "sequential (run_eval_b.py)",
+  "excluded_identical_to_test": 41,
+  "excluded_by_env": {
+    "sokoban": 41
+  },
+  "per_env": {
+    "sokoban": {
+      "states": 7678,
+      "states_in_file": 7719,
+      "instances": 889,
+      "oracle_depth_hist": {
+        "3": 2392,
+        "1": 1721,
+        "2": 1435,
+        "4": 712,
+        "none": 1418
+      },
+      "acc_at_depth": [
+        0.22414691325866112,
+        0.3216983589476426,
+        0.6254232873144048,
+        0.6938004688721021
+      ],
+      "roles": {
+        "tune": 2504,
+        "fit": 3871,
+        "fit_es": 1303
+      },
+      "role_instances": {
+        "fit": 439,
+        "tune": 301,
+        "fit_es": 149
+      }
+    },
+    "nestful": {
+      "states": 1266,
+      "states_in_file": 1266,
+      "instances": 186,
+      "oracle_depth_hist": {
+        "2": 382,
+        "3": 256,
+        "none": 510,
+        "4": 82,
+        "1": 36
+      },
+      "acc_at_depth": [
+        0.02843601895734597,
+        0.320695102685624,
+        0.48420221169036337,
+        0.5284360189573459
+      ],
+      "roles": {
+        "fit": 529,
+        "fit_es": 283,
+        "tune": 454
+      },
+      "role_instances": {
+        "tune": 65,
+        "fit": 80,
+        "fit_es": 41
+      }
+    }
+  }
+}

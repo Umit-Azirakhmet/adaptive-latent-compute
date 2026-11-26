@@ -1,0 +1,72 @@
+[
+  {
+    "name": "unc_entropy_m1.5",
+    "cutpoints": [
+      0.07359734550118446,
+      9.850765228271484,
+      9.850765228271484
+    ],
+    "signal": "entropy",
+    "target_mean_depth": 1.5,
+    "tune_mean_depth": 1.5,
+    "tune_accuracy": 0.14317180616740088,
+    "env": "nestful",
+    "n_tune": 454
+  },
+  {
+    "name": "unc_entropy_m2",
+    "cutpoints": [
+      0.012042725458741188,
+      9.850765228271484,
+      9.850765228271484
+    ],
+    "signal": "entropy",
+    "target_mean_depth": 2.0,
+    "tune_mean_depth": 1.997797356828194,
+    "tune_accuracy": 0.32819383259911894,
+    "env": "nestful",
+    "n_tune": 454
+  },
+  {
+    "name": "unc_entropy_m2.5",
+    "cutpoints": [
+      0.012042725458741188,
+      0.07359734550118446,
+      9.850765228271484
+    ],
+    "signal": "entropy",
+    "target_mean_depth": 2.5,
+    "tune_mean_depth": 2.497797356828194,
+    "tune_accuracy": 0.4251101321585903,
+    "env": "nestful",
+    "n_tune": 454
+  },
+  {
+    "name": "unc_entropy_m3",
+    "cutpoints": [
+      0.012042725458741188,
+      0.012042725458741188,
+      9.850765228271484
+    ],
+    "signal": "entropy",
+    "target_mean_depth": 3.0,
+    "tune_mean_depth": 2.995594713656388,
+    "tune_accuracy": 0.5154185022026432,
+    "env": "nestful",
+    "n_tune": 454
+  },
+  {
+    "name": "unc_entropy_m3.5",
+    "cutpoints": [
+      0.012042725458741188,
+      0.012042725458741188,
+      0.07359734550118446
+    ],
+    "signal": "entropy",
+    "target_mean_depth": 3.5,
+    "tune_mean_depth": 3.495594713656388,
+    "tune_accuracy": 0.5308370044052864,
+    "env": "nestful",
+    "n_tune": 454
+  }
+]
