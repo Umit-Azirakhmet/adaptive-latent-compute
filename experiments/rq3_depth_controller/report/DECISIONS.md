@@ -128,3 +128,9 @@ why, what was chosen. Decisions marked (Akash) were made by Akash on the date gi
 - **Sequential, not concurrent:** started as two concurrent runs (13:16); each held ~40 GB (the reuse path keeps the
   full chunk's loop-1 cache while generating), and λ = 0.1 ran out of memory after 1.4 min. Both were stopped before
   any checkpoint and restarted one after the other (λ = 0.1, then 0.3) in one lane of `run_pipeline.py --set sweep_sokoban`.
+
+## R16. Sokoban only for RQ3 and RQ4 (Akash, 2026-11-26)
+- Spec §7 fallback ("GPU time short: ... Sokoban only"). NESTful is not trained or evaluated at episode level in RQ3,
+  and RQ4 runs on Sokoban (the RQ4 spec preferred NESTful if only one environment fits; this choice is the opposite,
+  for time). What already exists for NESTful stays reported as such: val labels, test-state baselines, supervised MLP
+  and uncertainty rule (state level only).
