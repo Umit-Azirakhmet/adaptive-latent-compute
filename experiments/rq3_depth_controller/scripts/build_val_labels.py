@@ -89,7 +89,20 @@ def test_state_hashes(path: Path) -> set:
     return {json.loads(l)["state_hash"] for l in path.read_text().splitlines() if l.strip()}
 
 
+def repair_jsonl(p: Path) -> int:
+    """Drop a truncated last line (crash mid-append) so resumed appends start on a clean line. Returns bytes cut."""
+    if not p.exists() or p.stat().st_size == 0:
+        return 0
+    data = p.read_bytes()
+    if data.endswith(b"\n"):
+        return 0
+    keep = data[: data.rfind(b"\n") + 1]
+    p.write_bytes(keep)
+    return len(data) - len(keep)
+
+
 def read_jsonl(p: Path) -> List[Dict[str, Any]]:
+    repair_jsonl(p)
     return [json.loads(l) for l in p.read_text().splitlines() if l.strip()] if p.exists() else []
 
 
@@ -150,6 +163,7 @@ def cmd_score_sokoban(a: argparse.Namespace) -> int:
     states = unique_states(sp, "sokoban")[: a.limit]
     out = sokoban_turns_path()
     out.parent.mkdir(parents=True, exist_ok=True)
+    repair_jsonl(out)
     done = collections.defaultdict(set)
     for r in read_jsonl(out):
         done[int(r["depth"])].add(r["state_hash"])
@@ -179,6 +193,45 @@ def nestful_commands(policy: str = "ouro_sft") -> List[str]:
     o = nestful_out()
     return [f"{PY} {s} --policy {policy} --depth {d} --env nestful --split val --states {states_path()} "
             f"--out {o}/d{d} --results-dir {o}/d{d}/summaries" for d in DEPTHS]
+
+
+def cmd_nestful_depth(a: argparse.Namespace) -> int:
+    """Resumable wrapper around RQ1's unchanged run_eval_b.py for one depth: only the not-yet-scored NESTful states
+    are passed (RQ1's script appends and has no resume)."""
+    import subprocess
+
+    from cache_features import unique_states
+
+    d = int(a.depth)
+    out = nestful_out() / f"d{d}"
+    out.mkdir(parents=True, exist_ok=True)
+    turns = out / "rq1_turns.jsonl"
+    cut = repair_jsonl(turns)
+    if cut:
+        print(f"dropped a truncated last line ({cut} bytes) from {turns}")
+    done = {r["state_hash"] for r in read_jsonl(turns) if int(r["depth"]) == d}
+    states = [s for s in unique_states(states_path(), "nestful") if s["state_hash"] not in done]
+    print(f"nestful d{d}: {len(done)} scored, {len(states)} to do")
+    if not states:
+        (out / "DONE").write_text(f"{len(done)} states\n")
+        return 0
+    rem = out / "remaining_states.jsonl"
+    rem.write_text("".join(json.dumps(s) + "\n" for s in states))
+    cmd = [PY, str(ROOT / "experiments/rq1_depth_sweep/scripts/run_eval_b.py"), "--policy", a.policy, "--depth", str(d),
+           "--env", "nestful", "--split", "val", "--states", str(rem), "--out", str(out),
+           "--results-dir", str(out / "summaries")]
+    if a.dry_run:
+        print(" ".join(cmd))
+        return 0
+    rc = subprocess.call(cmd)
+    if rc == 0:
+        left = len(states) - len({r["state_hash"] for r in read_jsonl(turns) if int(r["depth"]) == d} - done)
+        if left == 0:
+            (out / "DONE").write_text(f"{len(done) + len(states)} states\n")
+        else:
+            print(f"run_eval_b exited 0 but {left} states are unscored")
+            return 4
+    return rc
 
 
 def cmd_labels(a: argparse.Namespace) -> int:
@@ -242,6 +295,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     k.add_argument("--limit", type=int, default=None)
     k.add_argument("--dry-run", action="store_true")
     sub.add_parser("nestful-commands")
+    nd = sub.add_parser("nestful-depth")
+    nd.add_argument("--depth", type=int, required=True, choices=[1, 2, 3, 4])
+    nd.add_argument("--policy", default="ouro_sft")
+    nd.add_argument("--dry-run", action="store_true")
     lb = sub.add_parser("labels")
     lb.add_argument("--out", default=str(RESULTS / "oracle_labels_val.jsonl"))
     lb.add_argument("--test-labels", default=str(ROOT / "experiments/rq1_depth_sweep/results/oracle_labels_v1.jsonl"))
@@ -250,6 +307,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         return cmd_states(a)
     if a.cmd == "score-sokoban":
         return cmd_score_sokoban(a)
+    if a.cmd == "nestful-depth":
+        return cmd_nestful_depth(a)
     if a.cmd == "nestful-commands":
         print("\n".join(nestful_commands()))
         return 0

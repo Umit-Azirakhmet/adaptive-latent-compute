@@ -84,9 +84,11 @@ class FeatureCache:
         if len(state_hashes) != len(feats):
             raise ValueError("state_hashes and features must align")
         p = self.root / f"part_{len(self.parts()):05d}.npz"
-        np.savez(p, state_hash=np.array(list(state_hashes), dtype=str), pooled=feats.pooled,
+        tmp = self.root / f"tmp_{p.stem}.npz"
+        np.savez(tmp, state_hash=np.array(list(state_hashes), dtype=str), pooled=feats.pooled,
                  entropy=feats.entropy, maxprob=feats.maxprob, prompt_tokens=feats.prompt_tokens,
                  obs_tokens=feats.obs_tokens)
+        tmp.replace(p)  # atomic: an interrupted write leaves only a tmp_ file, ignored by parts()
         return p
 
     def load(self, expected: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:

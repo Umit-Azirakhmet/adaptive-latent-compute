@@ -80,8 +80,10 @@ class ControllerRule:
 def save_controller(path: Path, net: DepthPolicyNet, meta: Optional[Dict[str, Any]] = None) -> Path:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
     torch.save({"config": net.config, "state_dict": {k: v.cpu() for k, v in net.state_dict().items()},
-                "meta": meta or {}, "format": "alc-depth-controller-v1"}, path)
+                "meta": meta or {}, "format": "alc-depth-controller-v1"}, tmp)
+    tmp.replace(path)  # atomic: a crash mid-save never leaves a corrupt checkpoint
     return path
 
 

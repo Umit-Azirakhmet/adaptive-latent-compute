@@ -122,7 +122,9 @@ class ControllerTrainer:
         p = save_controller(self.ckpt_dir() / f"{tag}.pt", self.net,
                             {"name": self.cfg.get("run_id", "rl"), "step": self.step, "lam": self.cfg["lam"],
                              "env": self.cfg.get("env"), "config": self.cfg})
-        torch.save({"opt": self.opt.state_dict(), "step": self.step}, self.ckpt_dir() / f"{tag}.opt.pt")
+        tmp = self.ckpt_dir() / f"{tag}.opt.pt.tmp"
+        torch.save({"opt": self.opt.state_dict(), "step": self.step}, tmp)
+        tmp.replace(self.ckpt_dir() / f"{tag}.opt.pt")
         return p
 
     def try_resume(self) -> bool:
@@ -131,9 +133,13 @@ class ControllerTrainer:
             return False
         net, meta = load_controller(last)
         self.net.load_state_dict(net.state_dict())
-        st = torch.load(self.ckpt_dir() / "last.opt.pt", weights_only=False)
-        self.opt.load_state_dict(st["opt"])
-        self.step = int(st["step"])
+        self.step = int(meta["step"])
+        op = self.ckpt_dir() / "last.opt.pt"
+        st = torch.load(op, weights_only=False) if op.exists() else None
+        if st is not None and int(st["step"]) == self.step:
+            self.opt.load_state_dict(st["opt"])
+        else:  # crash between the two saves: keep the weights, restart Adam moments
+            self.log(f"optimizer state missing or from another step; fresh Adam at step {self.step}")
         for name in ("train_log.jsonl", "rollouts.jsonl", "val_log.jsonl"):  # drop rows of steps that are re-run
             f = self.out / name
             if f.exists():

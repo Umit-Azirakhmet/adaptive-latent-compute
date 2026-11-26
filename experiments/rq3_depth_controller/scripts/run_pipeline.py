@@ -1,0 +1,218 @@
+#!/usr/bin/env python3
+"""Run the RQ3 GPU/CPU steps in order, retry failures, resume where a previous run stopped.
+
+    python experiments/rq3_depth_controller/scripts/run_pipeline.py            # run (skips steps marked DONE)
+    python experiments/rq3_depth_controller/scripts/run_pipeline.py --list     # steps, lanes, deps, state
+    python experiments/rq3_depth_controller/scripts/run_pipeline.py --only pilot_lam0 --force-gpu
+
+Lanes run concurrently (A and B share the A100; peak ~30 GB each); steps in a lane run in order and wait for
+their dependencies. Every step's command resumes from its own progress (feature shards, scored states, controller
+``ckpt/last.pt``, finished episode cells), so a retry or a re-run of this script continues instead of restarting.
+A step is retried up to ``--max-attempts`` times; if it still fails, its lane stops, dependent steps are skipped,
+and the script exits 1. Markers/logs: ``<outputs>/rq3_depth_controller/pipeline/`` (``events.log``, ``status.json``,
+``<step>.DONE``, ``logs/<step>.a<k>.log``).
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import json
+import os
+import subprocess
+import sys
+import threading
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Dict, List, Optional, Sequence
+
+ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT))
+
+PY = "/home/achowd10/miniconda3/envs/alc/bin/python"
+S = "experiments/rq3_depth_controller/scripts"
+R = "experiments/rq3_depth_controller/results"
+C = "experiments/rq3_depth_controller/configs"
+
+
+@dataclass
+class Step:
+    name: str
+    lane: str
+    cmds: List[List[str]]
+    deps: List[str] = field(default_factory=list)
+    gpu: bool = True
+
+
+def default_steps() -> List[Step]:
+    val_states = "outputs/rq3_depth_controller/val_labels/eval_b_states_val.jsonl"
+    st = [
+        Step("feat_test", "A", [[PY, f"{S}/cache_features.py", "--states", "outputs/rq1_depth_sweep/eval_b_states.jsonl",
+                                 "--name", "test_v1"]]),
+        Step("feat_val", "A", [[PY, f"{S}/cache_features.py", "--states", val_states, "--name", "val_v1"]]),
+        Step("sok_val_labels", "A", [[PY, f"{S}/build_val_labels.py", "score-sokoban"]]),
+        Step("pilot_lam0", "A", [[PY, f"{S}/train_controller.py", "--config", f"{C}/pilot_sokoban_lam0.yaml"]]),
+        Step("pilot_lam0.1", "A", [[PY, f"{S}/train_controller.py", "--config", f"{C}/pilot_sokoban_lam0.1.yaml"]]),
+        Step("base_sokoban_test", "A", [[PY, f"{S}/eval_policies.py", "episodes", "--env", "sokoban", "--split", "test",
+                                         "--policies", "fixed:1", "fixed:2", "fixed:3", "fixed:4", "gate:0.3",
+                                         "gate:0.5", "gate:0.7", "gate:0.9", "oracle"]]),
+    ]
+    st += [Step(f"nes_val_d{d}", "B", [[PY, f"{S}/build_val_labels.py", "nestful-depth", "--depth", str(d)]])
+           for d in (1, 2, 3, 4)]
+    cpu = [[PY, f"{S}/build_val_labels.py", "labels"]]
+    for e in ("sokoban", "nestful"):
+        cpu += [[PY, f"{S}/train_supervised.py", "--env", e, "--none-mode", m] for m in ("as4", "drop")]
+        cpu += [[PY, f"{S}/tune_uncertainty.py", "--env", e]]
+        cpu += [[PY, f"{S}/eval_policies.py", "state", "--env", e, "--name", "test_v1_learned", "--policies",
+                 f"controller:{R}/supervised_{e}_as4.pt", f"controller:{R}/supervised_{e}_drop.pt",
+                 f"uncertainty:{R}/uncertainty_rules_{e}.json"]]
+    st.append(Step("supervised_and_uncertainty", "C", cpu,
+                   deps=["feat_test", "feat_val", "sok_val_labels"] + [f"nes_val_d{d}" for d in (1, 2, 3, 4)], gpu=False))
+    return st
+
+
+class Pipeline:
+    def __init__(self, steps: Sequence[Step], root: Path, *, max_attempts: int = 3, backoff_s: float = 60.0,
+                 env: Optional[Dict[str, str]] = None, cwd: Path = ROOT, poll_s: float = 10.0) -> None:
+        self.steps = {s.name: s for s in steps}
+        self.order = [s.name for s in steps]
+        self.root = Path(root)
+        self.max_attempts, self.backoff_s, self.poll_s = max_attempts, backoff_s, poll_s
+        self.env = env if env is not None else {**os.environ, "PYTHONPATH": str(ROOT), "HF_HUB_OFFLINE": "1",
+                                                "TRANSFORMERS_OFFLINE": "1", "PYTHONUNBUFFERED": "1"}
+        self.cwd = cwd
+        self.lock = threading.Lock()
+        self.state: Dict[str, Dict] = {}
+        (self.root / "logs").mkdir(parents=True, exist_ok=True)
+        for n in self.order:
+            self.state[n] = {"status": "done" if self.done(n) else "pending", "attempts": 0}
+
+    def done(self, name: str) -> bool:
+        return (self.root / f"{name}.DONE").exists()
+
+    def event(self, msg: str) -> None:
+        line = f"[{dt.datetime.now().isoformat(timespec='seconds')}] {msg}"
+        with self.lock:
+            with open(self.root / "events.log", "a") as f:
+                f.write(line + "\n")
+            print(line, flush=True)
+
+    def save_status(self) -> None:
+        with self.lock:
+            tmp = self.root / "status.json.tmp"
+            tmp.write_text(json.dumps(self.state, indent=2))
+            tmp.replace(self.root / "status.json")
+
+    def set(self, name: str, **kw) -> None:
+        with self.lock:
+            self.state[name].update(kw)
+        self.save_status()
+
+    def run_step(self, s: Step) -> bool:
+        for att in range(1, self.max_attempts + 1):
+            self.set(s.name, status="running", attempts=att, started=time.time())
+            self.event(f"START {s.name} (attempt {att}/{self.max_attempts})")
+            t0 = time.time()
+            rc = 0
+            log = self.root / "logs" / f"{s.name}.a{att}.log"
+            with open(log, "w") as f:
+                for cmd in s.cmds:
+                    f.write(f"$ {' '.join(cmd)}\n")
+                    f.flush()
+                    rc = subprocess.call(cmd, stdout=f, stderr=subprocess.STDOUT, env=self.env, cwd=str(self.cwd))
+                    if rc != 0:
+                        break
+            if rc == 0:
+                (self.root / f"{s.name}.DONE").write_text(f"{time.time() - t0:.0f}s, attempt {att}\n")
+                self.set(s.name, status="done", seconds=round(time.time() - t0))
+                self.event(f"OK {s.name} in {(time.time() - t0) / 60:.1f} min")
+                return True
+            tail = log.read_text(errors="replace").strip().splitlines()[-1:] or [""]
+            self.event(f"FAIL {s.name} rc={rc} after {(time.time() - t0) / 60:.1f} min: {tail[0][:200]} (log {log})")
+            if att < self.max_attempts:
+                self.event(f"RETRY {s.name} in {self.backoff_s:.0f}s (resumes from saved progress)")
+                time.sleep(self.backoff_s)
+        self.set(s.name, status="failed")
+        self.event(f"GAVE UP {s.name}")
+        return False
+
+    def wait_deps(self, s: Step) -> bool:
+        while True:
+            st = [self.state[d]["status"] for d in s.deps]
+            if all(x == "done" for x in st):
+                return True
+            if any(x in ("failed", "skipped") for x in st):
+                return False
+            time.sleep(self.poll_s)
+
+    def lane(self, names: List[str]) -> None:
+        for i, n in enumerate(names):
+            s = self.steps[n]
+            if self.state[n]["status"] == "done":
+                continue
+            if not self.wait_deps(s):
+                self.set(n, status="skipped")
+                self.event(f"SKIP {n}: a dependency failed")
+                continue
+            if not self.run_step(s):
+                for m in names[i + 1:]:
+                    if self.state[m]["status"] != "done":
+                        self.set(m, status="skipped")
+                        self.event(f"SKIP {m}: earlier step {n} in lane {s.lane} failed")
+                return
+
+    def run(self, only: Optional[List[str]] = None) -> int:
+        names = [n for n in self.order if only is None or n in only]
+        for n in self.order:
+            if n not in names and self.state[n]["status"] != "done":
+                self.state[n]["status"] = "not_selected"
+        lanes: Dict[str, List[str]] = {}
+        for n in names:
+            lanes.setdefault(self.steps[n].lane, []).append(n)
+        self.save_status()
+        self.event(f"PIPELINE START lanes={ {k: v for k, v in lanes.items()} } done={[n for n in names if self.done(n)]}")
+        th = [threading.Thread(target=self.lane, args=(v,), daemon=True) for v in lanes.values()]
+        for t in th:
+            t.start()
+        for t in th:
+            t.join()
+        bad = [n for n in names if self.state[n]["status"] != "done"]
+        self.event("PIPELINE DONE" if not bad else f"PIPELINE FAILED: not done {bad}")
+        return 0 if not bad else 1
+
+
+def gpu_busy_mb() -> int:
+    try:
+        out = subprocess.check_output(["nvidia-smi", "--query-gpu=memory.used", "--format=csv,noheader,nounits"], text=True)
+        return max(int(x) for x in out.split())
+    except Exception:
+        return 0
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--only", nargs="+", default=None)
+    ap.add_argument("--max-attempts", type=int, default=3)
+    ap.add_argument("--backoff", type=float, default=60.0)
+    ap.add_argument("--list", action="store_true")
+    ap.add_argument("--force-gpu", action="store_true", help="start even if the GPU already has memory in use")
+    a = ap.parse_args(argv)
+    from alc.paths import get_paths
+
+    root = get_paths().outputs / "rq3_depth_controller" / "pipeline"
+    steps = default_steps()
+    p = Pipeline(steps, root, max_attempts=a.max_attempts, backoff_s=a.backoff)
+    if a.list:
+        for s in steps:
+            print(f"{s.lane}  {s.name:28s} {p.state[s.name]['status']:8s} deps={s.deps}")
+        return 0
+    used = gpu_busy_mb()
+    if used > 2000 and not a.force_gpu:
+        print(f"GPU already has {used} MiB in use; refusing (use --force-gpu)")
+        return 2
+    return p.run(a.only)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

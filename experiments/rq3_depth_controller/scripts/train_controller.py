@@ -71,10 +71,16 @@ def main(argv: Optional[List[str]] = None) -> int:
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--tiny", action="store_true", help="CPU smoke run with a tiny random Ouro (no real weights)")
     ap.add_argument("--out", default=None, help="override the run directory")
+    ap.add_argument("--set", nargs="*", default=[], metavar="KEY=VALUE", help="config overrides (YAML values)")
     a = ap.parse_args(argv)
     over: Dict[str, Any] = dict(TINY) if a.tiny else {}
     if a.seed is not None:
         over["seed"] = a.seed
+    import yaml
+
+    for kv in a.set:
+        k, _, v = kv.partition("=")
+        over[k] = yaml.safe_load(v)
     cfg = load_cfg(a.config, over)
     if a.tiny:
         cfg["run_id"] = cfg["run_id"] + "_tiny"
