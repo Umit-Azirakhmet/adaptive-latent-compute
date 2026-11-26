@@ -1,0 +1,105 @@
+{
+  "run_id": "rq22_ouro_rltt_sokoban_curriculum_s0",
+  "study": "rq2_2_ouro_grpo_rltt",
+  "env": "sokoban",
+  "init_policy": "ouro_sft",
+  "loss": "rltt",
+  "loss_kwargs": {
+    "weights": "exit_pdf"
+  },
+  "seed": 0,
+  "depth": 4,
+  "group_size": 8,
+  "tasks_per_step": 16,
+  "steps": 50,
+  "ppo_epochs": 1,
+  "num_minibatches": 1,
+  "clip_eps": 0.2,
+  "kl_beta": 0.02,
+  "kl_estimator": "k3",
+  "adv_eps": 1e-06,
+  "adv_std": "unbiased",
+  "drop_zero_var_groups": true,
+  "lr": 1e-05,
+  "warmup_steps": 10,
+  "lr_schedule": "constant",
+  "weight_decay": 0.0,
+  "adam_betas": [
+    0.9,
+    0.999
+  ],
+  "grad_clip": 1.0,
+  "lora_init": "merge_sft_new_adapter",
+  "lora_r": 16,
+  "lora_alpha": 32,
+  "lora_dropout": 0.0,
+  "lora_targets": [
+    "q_proj",
+    "k_proj",
+    "v_proj",
+    "o_proj",
+    "gate_proj",
+    "up_proj",
+    "down_proj"
+  ],
+  "gradient_checkpointing": true,
+  "dtype": "bfloat16",
+  "temperature": 1.0,
+  "top_p": 1.0,
+  "top_k": 0,
+  "rollout_batch_size": 64,
+  "rollout_batch_tokens": 32768,
+  "batched_generation": true,
+  "max_turns": null,
+  "max_new_tokens": null,
+  "micro_batch_tokens": 12288,
+  "micro_batch_size": 16,
+  "rewards": {},
+  "curriculum": {
+    "phases": [
+      {
+        "until": 0.3,
+        "mix": {
+          "easy": 1.0
+        }
+      },
+      {
+        "until": 0.7,
+        "mix": {
+          "easy": 0.5,
+          "medium": 0.5
+        }
+      },
+      {
+        "until": 1.0,
+        "mix": {
+          "easy": 0.4,
+          "medium": 0.4,
+          "hard": 0.2
+        }
+      }
+    ]
+  },
+  "val_every": 10,
+  "val_at_start": true,
+  "val": {
+    "difficulties": [
+      "easy",
+      "medium",
+      "hard"
+    ],
+    "n_per_difficulty": 100
+  },
+  "save_every": 10,
+  "ckpt_root": "rl",
+  "keep_rollouts": true,
+  "wandb": {
+    "enabled": false,
+    "project": "alc"
+  },
+  "gate": null,
+  "grad_probe_every": 5,
+  "val_loop_readouts": true,
+  "frozen": false,
+  "notes": "[config chain: configs/common/grpo_config.yaml -> configs/common/grpo_sokoban.yaml -> experiments/rq2_2_ouro_grpo_rltt/configs/rltt_sokoban.yaml]"
+}

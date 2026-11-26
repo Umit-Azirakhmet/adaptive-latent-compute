@@ -1,0 +1,13 @@
+/home/achowd10/miniconda3/envs/alc/lib/python3.12/site-packages/peft/tuners/tuners_utils.py:196: UserWarning: Already found a `peft_config` attribute in the model. This will lead to having multiple adapters in the model. Make sure to know what you are doing!
+  warnings.warn(
+Gym has been unmaintained since 2022 and does not support NumPy 2.0 amongst other critical functionality.
+Please upgrade to Gymnasium, the maintained drop-in replacement of Gym, or contact the authors of your software and request that they upgrade.
+Users of this version of Gym should be able to simply replace 'import gym' with 'import gymnasium as gym' in the vast majority of cases.
+See the migration guide at https://gymnasium.farama.org/introduction/migration_guide/ for additional information.
+qwen_sft {'episodes': 300, 'solved': 77, 'logged_solved': 77, 'match': True, 'seconds': 229.0}
+qwen_grpo {'episodes': 300, 'solved': 97, 'logged_solved': 97, 'match': True, 'seconds': 223.8}
+/home/achowd10/miniconda3/envs/alc/lib/python3.12/site-packages/peft/tuners/tuners_utils.py:196: UserWarning: Already found a `peft_config` attribute in the model. This will lead to having multiple adapters in the model. Make sure to know what you are doing!
+  warnings.warn(
+ouro_sft {'episodes': 300, 'solved': 115, 'logged_solved': 115, 'match': True, 'seconds': 654.5}
+ouro_grpo {'episodes': 300, 'solved': 125, 'logged_solved': 125, 'match': True, 'seconds': 654.0}
+ouro_rltt {'episodes': 300, 'solved': 123, 'logged_solved': 123, 'match': True, 'seconds': 655.0}

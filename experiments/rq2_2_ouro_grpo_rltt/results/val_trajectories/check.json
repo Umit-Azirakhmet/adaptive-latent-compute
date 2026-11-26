@@ -1,0 +1,37 @@
+{
+ "qwen_sft": {
+  "episodes": 300,
+  "solved": 77,
+  "logged_solved": 77,
+  "match": true,
+  "seconds": 229.0
+ },
+ "qwen_grpo": {
+  "episodes": 300,
+  "solved": 97,
+  "logged_solved": 97,
+  "match": true,
+  "seconds": 223.8
+ },
+ "ouro_sft": {
+  "episodes": 300,
+  "solved": 115,
+  "logged_solved": 115,
+  "match": true,
+  "seconds": 654.5
+ },
+ "ouro_grpo": {
+  "episodes": 300,
+  "solved": 125,
+  "logged_solved": 125,
+  "match": true,
+  "seconds": 654.0
+ },
+ "ouro_rltt": {
+  "episodes": 300,
+  "solved": 123,
+  "logged_solved": 123,
+  "match": true,
+  "seconds": 655.0
+ }
+}
