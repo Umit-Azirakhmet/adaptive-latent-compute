@@ -45,3 +45,20 @@ why, what was chosen. Decisions marked (Akash) were made by Akash on the date gi
   "actions left"). Mixing both would make cached evaluation features differ from training features.
 - Chosen: always pool over the last user message (`alc.controller.features.controller_obs_text`). For Sokoban
   that is "Current state:" + grid + legend + actions left; for NESTful it is the latest tool output / question.
+
+## R8. Harness choices the spec leaves open
+- **Two tiers.** State level = the RQ1 Eval B test states, scored from RQ1's per-state rows (`rq1_turns.jsonl`,
+  sequential, one greedy answer per state and depth: the same answers behind labels v1; 0 disagreements checked
+  on every run). Episode level = real test episodes, batched (R5). The main figure uses episodes; the state level
+  gives ρ, over-/under-thinking and depth by turn type on the labelled states.
+- **C_compute** is token-weighted over generated tokens (01 §8), also at state level. NESTful's oracle therefore
+  shows 0.794, not the handoff's 0.777 (an unweighted mean over states).
+- **Gate at state level** uses RQ1's realized mean loops per turn as its depth, so ρ and over-/under-thinking for
+  the gate compare a fractional depth with the integer oracle depth.
+- **Online oracle (episode level):** generate at d = 1..4, keep the smallest depth whose action passes the strict
+  checker; if none passes, use d = 4's action (`oracle_none` logged). Its search cost is in `flops_search`, not in
+  `flops_total` / C_compute (upper bound, not deployable).
+- **Over-/under-thinking** are computed on states with an oracle depth; states labelled `none` are reported by
+  their mean chosen depth (any depth is wrong there; lower is better).
+- **Bootstrap:** state-level CIs resample whole instances (states of one episode are correlated); episode CIs
+  resample episodes.
