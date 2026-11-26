@@ -72,6 +72,15 @@ def default_steps() -> List[Step]:
     return st
 
 
+def sweep_steps(env: str, lams: Sequence[str], prefix: str = "sweep") -> List[Step]:
+    """One lane per λ (they run concurrently): train_controller with ``configs/<prefix>_<env>_lam<λ>.yaml``."""
+    return [Step(f"{prefix}_{env}_lam{l}", f"L{l}", [[PY, f"{S}/train_controller.py", "--config",
+                                                       f"{C}/{prefix}_{env}_lam{l}.yaml"]]) for l in lams]
+
+
+STEP_SETS = {"main": default_steps, "sweep_sokoban": lambda: sweep_steps("sokoban", ["0.1", "0.3"])}
+
+
 class Pipeline:
     def __init__(self, steps: Sequence[Step], root: Path, *, max_attempts: int = 3, backoff_s: float = 60.0,
                  env: Optional[Dict[str, str]] = None, cwd: Path = ROOT, poll_s: float = 10.0) -> None:
@@ -192,6 +201,7 @@ def gpu_busy_mb() -> int:
 
 def main(argv: Optional[List[str]] = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--set", default="main", choices=sorted(STEP_SETS), help="which step set to run")
     ap.add_argument("--only", nargs="+", default=None)
     ap.add_argument("--max-attempts", type=int, default=3)
     ap.add_argument("--backoff", type=float, default=60.0)
@@ -200,8 +210,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     a = ap.parse_args(argv)
     from alc.paths import get_paths
 
-    root = get_paths().outputs / "rq3_depth_controller" / "pipeline"
-    steps = default_steps()
+    root = get_paths().outputs / "rq3_depth_controller" / ("pipeline" if a.set == "main" else f"pipeline_{a.set}")
+    steps = STEP_SETS[a.set]()
     p = Pipeline(steps, root, max_attempts=a.max_attempts, backoff_s=a.backoff)
     if a.list:
         for s in steps:

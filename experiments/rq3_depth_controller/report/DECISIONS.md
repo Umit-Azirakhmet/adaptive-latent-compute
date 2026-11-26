@@ -120,3 +120,9 @@ why, what was chosen. Decisions marked (Akash) were made by Akash on the date gi
 - The pilots (2026-11-25) ran **without** reuse.
 - In-training validation now runs argmax **and** sampled depths (`val/` and `val_s/`, fixed seed): at λ = 0.1 the
   pilot's argmax stayed at d = 4 while sampling used a mean depth of 3.2.
+
+## R15. Sokoban RL sweep: λ ∈ {0.1, 0.3}, 50 steps, concurrent (Akash, 2026-11-26)
+- Spec §4: λ ∈ {0, 0.05, 0.1, 0.2, 0.4} (fallback {0, 0.1, 0.3}), 100-150 steps. Chosen: λ ∈ {0.1, 0.3} (λ = 0's
+  behaviour, collapse to d = 4, is taken from the pilot), **50 steps**, validation every 10 steps (argmax + sampled),
+  lr 1e-4, B = 16, G = 8, loop-1 reuse on. The two runs share the A100 (two lanes of `run_pipeline.py --set
+  sweep_sokoban`). With 50 steps the curriculum's easy-only phase is steps 0-14.

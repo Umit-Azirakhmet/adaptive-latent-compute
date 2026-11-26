@@ -112,3 +112,10 @@ def test_wait_for_gpu():
     assert slept == [30, 30]
     assert not bv.wait_for_gpu(36000, 60, poll_s=30, free_fn=lambda: 10, sleep=lambda s: None)
     assert bv.wait_for_gpu(36000, 0, free_fn=lambda: None)
+
+
+def test_sweep_set_has_one_lane_per_lambda_and_configs_exist():
+    st = rp.STEP_SETS["sweep_sokoban"]()
+    assert [s.lane for s in st] == ["L0.1", "L0.3"]
+    for s in st:
+        assert (ROOT / s.cmds[0][-1]).exists()
