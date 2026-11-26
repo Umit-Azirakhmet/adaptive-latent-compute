@@ -15,8 +15,8 @@ Rebuild the episode CSV from finished cells::
     python .../eval_policies.py summarize --split test --env sokoban
 
 Policy specs: ``fixed:d``, ``gate:t``, ``oracle`` (state level: labels; episode level: online checker search),
-``uncertainty:<json>`` (one rule or a list, from ``tune_uncertainty.py``), ``controller:<pt>[:argmax|:sample]``
-(supervised or RL, ``alc.controller.policy``). Raw rows go to ``<outputs>/rq3_depth_controller/``; summaries
+``uncertainty:<json>`` (one rule or a list, from ``tune_uncertainty.py``), ``controller:<pt>[:argmax|:sample[:β]]``
+(supervised or RL; β = prior shift −β·d, ``alc.controller.policy``). Raw rows go to ``<outputs>/rq3_depth_controller/``; summaries
 to ``experiments/rq3_depth_controller/results/``. An episode cell (policy, env, difficulty) is skipped when its
 DONE marker exists.
 """
@@ -74,9 +74,12 @@ def parse_policies(specs: List[str], *, level: str) -> List[Tuple[str, Dict[str,
         elif kind == "controller":
             from alc.controller.policy import ControllerRule, load_controller
 
-            path, _, mode = arg.partition(":")
+            path, _, rest = arg.partition(":")
+            mode, _, beta = rest.partition(":")
+            mode = mode or "argmax"
             net, meta = load_controller(Path(path))
-            r = ControllerRule(net, mode=mode or "argmax", name=f"{meta.get('name', Path(path).stem)}_{mode or 'argmax'}")
+            nm = f"{meta.get('name', Path(path).stem)}_{mode}" + (f"_b{float(beta):g}" if beta else "")
+            r = ControllerRule(net, mode=mode, name=nm, depth_penalty=float(beta or 0.0), seed=0)
             out.append((r.name, {"kind": "rule", "rule": r}))
         else:
             raise ValueError(f"unknown policy spec {s!r}")

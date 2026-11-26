@@ -41,3 +41,12 @@ def test_summarize_reads_only_done_cells(tmp_path, monkeypatch):
     assert ep.summarize("test", "sokoban") == 0
     txt = (tmp_path / "res/episodes_test_sokoban.csv").read_text().splitlines()
     assert len(txt) == 3 and not any(",all," in l for l in txt)  # hard not done -> no "all" row
+
+
+def test_controller_spec(tmp_path):
+    from alc.controller.policy import DepthPolicyNet, save_controller
+
+    p = save_controller(tmp_path / "c.pt", DepthPolicyNet(hidden_size=8), {"name": "sup"})
+    out = ep.parse_policies([f"controller:{p}", f"controller:{p}:sample", f"controller:{p}:argmax:0.5"], level="state")
+    assert [n for n, _ in out] == ["sup_argmax", "sup_sample", "sup_argmax_b0.5"]
+    assert out[2][1]["rule"].depth_penalty == 0.5 and out[1][1]["rule"].mode == "sample"

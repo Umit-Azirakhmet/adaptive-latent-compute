@@ -62,3 +62,18 @@ why, what was chosen. Decisions marked (Akash) were made by Akash on the date gi
   their mean chosen depth (any depth is wrong there; lower is better).
 - **Bootstrap:** state-level CIs resample whole instances (states of one episode are correlated); episode CIs
   resample episodes.
+
+## R9. Supervised baseline details
+- Same network as the RL controller (2065 → 256 → 4, LayerNorm on the pooled state), budget input 1, role 0.
+- Trained on val `fit` instances, early stopping on `fit_es` (lowest CE; Adam lr 1e-3, weight decay 1e-4,
+  batch 256, patience 20). Two runs: `none` → 4 (spec) and `none` dropped (handoff §3.4).
+- Prior shift for the compute knob: argmax(logits − β·d). The β grid is reported on the val `tune` instances; test
+  evaluation uses the β values chosen there, never on test.
+- Uncertainty rule: cutpoints are entropy quantiles on the `tune` states giving a two-level depth mix with mean
+  depth m ∈ {1.5, 2, 2.5, 3, 3.5} (higher entropy → deeper). Tuned for compute level, not for accuracy.
+
+## R10. RQ3 scripts import RQ1's `run_eval_b.py` helpers
+- RQ2.2 ran RQ1 as subprocesses ("study folders never import each other"). RQ3 imports `rebuild_context`,
+  `prompt_hash`, `parse_action`, `checker_state` and the state builders from `run_eval_b.py`, so prompts, parsing
+  and the checker are byte-identical to RQ1's. These helpers write nothing; RQ1's folders are never written.
+  NESTful val scoring runs RQ1's script unchanged, with its outputs redirected to `outputs/rq3_depth_controller/`.
