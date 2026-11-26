@@ -14,7 +14,7 @@ seed: 0
 init: null                    # path to a supervised .pt for a warm start (only if RL collapses, spec §2)
 max_turns: null               # env default
 batch_size: 64
-max_batch_tokens: 32768
+max_batch_tokens: 16384          # memory only; was 32768 (pilot lam0 ran with 32768 + NESTful OOM, DECISIONS R13)
 feat_batch_size: 16
 val_every: 10
 val_at_start: true

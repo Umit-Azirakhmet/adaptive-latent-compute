@@ -97,3 +97,12 @@ why, what was chosen. Decisions marked (Akash) were made by Akash on the date gi
   steps; used to pick λ and checkpoints (R4).
 - Not implemented yet (spec §7 fallbacks, only if the pilot shows collapse): λ curriculum, supervised warm start
   (`init:` in the config already loads a controller checkpoint).
+
+## R13. GPU memory: generation batch cap 16384 tokens, NESTful scoring waits for headroom (2026-11-25)
+- With the pipeline's two lanes on one A100, the λ = 0 pilot (48 GB at `max_batch_tokens` 32768) and sequential
+  NESTful val scoring (~33 GB peak on long prompts) ran out of memory (`nes_val_d3`, attempt 1, 22:29).
+- From then on: `max_batch_tokens` 16384 for RL rollouts (`rl_base.yaml`) and the episode harness. This changes
+  only how rows are chunked into generate() calls (memory), not which episodes run; bf16 near-ties can differ
+  (D9). **The λ = 0 pilot ran with 32768, the λ = 0.1 pilot and later runs with 16384.**
+- NESTful val scoring waits for 36 GB free GPU memory before starting and runs with
+  `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True`. Each attempt resumes from the states already scored.

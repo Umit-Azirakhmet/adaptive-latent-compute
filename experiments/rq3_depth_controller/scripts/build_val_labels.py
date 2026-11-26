@@ -195,6 +195,35 @@ def nestful_commands(policy: str = "ouro_sft") -> List[str]:
             f"--out {o}/d{d} --results-dir {o}/d{d}/summaries" for d in DEPTHS]
 
 
+def gpu_free_mib() -> Optional[int]:
+    import subprocess
+
+    try:
+        out = subprocess.check_output(["nvidia-smi", "--query-gpu=memory.free", "--format=csv,noheader,nounits"],
+                                      text=True)
+        return min(int(x) for x in out.split())
+    except Exception:
+        return None
+
+
+def wait_for_gpu(need_mib: int, max_wait_s: float, poll_s: float = 30.0, free_fn=gpu_free_mib, sleep=None) -> bool:
+    """Wait until ``need_mib`` MiB are free (another lane may hold the GPU). True if reached, False on timeout."""
+    import time as _t
+
+    sleep = sleep or _t.sleep
+    waited = 0.0
+    while True:
+        free = free_fn()
+        if free is None or free >= need_mib:
+            return True
+        if waited >= max_wait_s:
+            return False
+        if waited == 0:
+            print(f"waiting for {need_mib} MiB free GPU memory (now {free} MiB)", flush=True)
+        sleep(poll_s)
+        waited += poll_s
+
+
 def cmd_nestful_depth(a: argparse.Namespace) -> int:
     """Resumable wrapper around RQ1's unchanged run_eval_b.py for one depth: only the not-yet-scored NESTful states
     are passed (RQ1's script appends and has no resume)."""
@@ -223,7 +252,14 @@ def cmd_nestful_depth(a: argparse.Namespace) -> int:
     if a.dry_run:
         print(" ".join(cmd))
         return 0
-    rc = subprocess.call(cmd)
+    # R13: sequential NESTful scoring peaks near 33 GB on long prompts; with an RL rollout on the same A100 it ran
+    # out of memory. Wait for headroom and let the allocator return freed segments.
+    if not wait_for_gpu(a.need_mib, a.max_wait_s):
+        print(f"still < {a.need_mib} MiB free after {a.max_wait_s:.0f}s; starting anyway")
+    import os
+
+    env = {**os.environ, "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True"}
+    rc = subprocess.call(cmd, env=env)
     if rc == 0:
         left = len(states) - len({r["state_hash"] for r in read_jsonl(turns) if int(r["depth"]) == d} - done)
         if left == 0:
@@ -299,6 +335,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     nd.add_argument("--depth", type=int, required=True, choices=[1, 2, 3, 4])
     nd.add_argument("--policy", default="ouro_sft")
     nd.add_argument("--dry-run", action="store_true")
+    nd.add_argument("--need-mib", type=int, default=36000)
+    nd.add_argument("--max-wait-s", type=float, default=7200)
     lb = sub.add_parser("labels")
     lb.add_argument("--out", default=str(RESULTS / "oracle_labels_val.jsonl"))
     lb.add_argument("--test-labels", default=str(ROOT / "experiments/rq1_depth_sweep/results/oracle_labels_v1.jsonl"))

@@ -245,7 +245,7 @@ def build_parser() -> argparse.ArgumentParser:
     e.add_argument("--policy-model", default="ouro_sft")
     e.add_argument("--device", default=None)
     e.add_argument("--batch-size", type=int, default=64)
-    e.add_argument("--max-batch-tokens", type=int, default=32768)
+    e.add_argument("--max-batch-tokens", type=int, default=16384)  # memory only (R13)
     e.add_argument("--max-turns", type=int, default=None, help="cap episode length (smoke runs only)")
     e.add_argument("--tiny", action="store_true", help="CPU smoke run with a tiny random Ouro")
     e.add_argument("--dry-run", action="store_true")

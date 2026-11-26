@@ -101,3 +101,14 @@ def test_trainer_resume_with_stale_optimizer(tmp_path):
     tr = ControllerTrainer(cfg, None, None, tmp_path, hidden_size=8, log=lambda *a, **k: None)
     torch.save({"opt": tr.opt.state_dict(), "step": 2}, tmp_path / "ckpt/last.opt.pt")
     assert tr.try_resume() and tr.step == 3
+
+
+def test_wait_for_gpu():
+    import build_val_labels as bv
+
+    seq = iter([1000, 2000, 50000])
+    slept = []
+    assert bv.wait_for_gpu(36000, 600, poll_s=30, free_fn=lambda: next(seq), sleep=slept.append)
+    assert slept == [30, 30]
+    assert not bv.wait_for_gpu(36000, 60, poll_s=30, free_fn=lambda: 10, sleep=lambda s: None)
+    assert bv.wait_for_gpu(36000, 0, free_fn=lambda: None)
