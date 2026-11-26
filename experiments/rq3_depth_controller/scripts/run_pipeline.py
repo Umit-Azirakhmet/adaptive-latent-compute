@@ -73,9 +73,10 @@ def default_steps() -> List[Step]:
 
 
 def sweep_steps(env: str, lams: Sequence[str], prefix: str = "sweep") -> List[Step]:
-    """One lane per λ (they run concurrently): train_controller with ``configs/<prefix>_<env>_lam<λ>.yaml``."""
-    return [Step(f"{prefix}_{env}_lam{l}", f"L{l}", [[PY, f"{S}/train_controller.py", "--config",
-                                                       f"{C}/{prefix}_{env}_lam{l}.yaml"]]) for l in lams]
+    """One λ after another in a single lane (two concurrent runs need ~2 × 40 GB and ran out of memory, R15):
+    train_controller with ``configs/<prefix>_<env>_lam<λ>.yaml``."""
+    return [Step(f"{prefix}_{env}_lam{l}", "L", [[PY, f"{S}/train_controller.py", "--config",
+                                                   f"{C}/{prefix}_{env}_lam{l}.yaml"]]) for l in lams]
 
 
 STEP_SETS = {"main": default_steps, "sweep_sokoban": lambda: sweep_steps("sokoban", ["0.1", "0.3"])}

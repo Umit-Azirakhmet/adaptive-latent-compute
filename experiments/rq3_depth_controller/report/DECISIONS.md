@@ -124,5 +124,7 @@ why, what was chosen. Decisions marked (Akash) were made by Akash on the date gi
 ## R15. Sokoban RL sweep: λ ∈ {0.1, 0.3}, 50 steps, concurrent (Akash, 2026-11-26)
 - Spec §4: λ ∈ {0, 0.05, 0.1, 0.2, 0.4} (fallback {0, 0.1, 0.3}), 100-150 steps. Chosen: λ ∈ {0.1, 0.3} (λ = 0's
   behaviour, collapse to d = 4, is taken from the pilot), **50 steps**, validation every 10 steps (argmax + sampled),
-  lr 1e-4, B = 16, G = 8, loop-1 reuse on. The two runs share the A100 (two lanes of `run_pipeline.py --set
-  sweep_sokoban`). With 50 steps the curriculum's easy-only phase is steps 0-14.
+  lr 1e-4, B = 16, G = 8, loop-1 reuse on. With 50 steps the curriculum's easy-only phase is steps 0-14.
+- **Sequential, not concurrent:** started as two concurrent runs (13:16); each held ~40 GB (the reuse path keeps the
+  full chunk's loop-1 cache while generating), and λ = 0.1 ran out of memory after 1.4 min. Both were stopped before
+  any checkpoint and restarted one after the other (λ = 0.1, then 0.3) in one lane of `run_pipeline.py --set sweep_sokoban`.

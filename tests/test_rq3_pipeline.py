@@ -116,6 +116,6 @@ def test_wait_for_gpu():
 
 def test_sweep_set_has_one_lane_per_lambda_and_configs_exist():
     st = rp.STEP_SETS["sweep_sokoban"]()
-    assert [s.lane for s in st] == ["L0.1", "L0.3"]
+    assert [s.lane for s in st] == ["L", "L"] and [s.name for s in st][0].endswith("0.1")  # sequential
     for s in st:
         assert (ROOT / s.cmds[0][-1]).exists()
