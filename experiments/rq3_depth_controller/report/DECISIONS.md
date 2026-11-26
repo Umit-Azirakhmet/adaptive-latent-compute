@@ -1,0 +1,40 @@
+# RQ3 decisions log (spec ↔ code)
+
+Spec = `designs_to_do/RQ3_depth_controller.md`. Handoff = `HANDOFF_RQ3_RQ4.md`. Each entry: what differed,
+why, what was chosen. Decisions marked (Akash) were made by Akash on the date given.
+
+## R1. Backbone and labels: option A, `ouro_sft` + `oracle_labels_v1` (Akash, 2026-11-25)
+- Spec prefers `best_ouro` + labels v2. G4 passed in RQ2.2, so this is a deviation: A works on both envs,
+  reuses RQ1's curves and needs no relabel (handoff §4).
+- `outputs/rq1_depth_sweep/eval_b_states.jsonl` (from Umit) matches labels v1 exactly on `state_hash`
+  (10,248 lines, 10,225 unique, 0 missing, 0 extra): `results/label_states_manifest.json`, written by
+  `scripts/check_label_states.py`, records both sha256s.
+- Labels v1 are the **test** split: used for evaluation only (Spearman ρ, over-/under-thinking, state-level
+  harness), never to train or tune anything.
+
+## R2. Val-split labels for the supervised baseline (Akash, 2026-11-25)
+- Sokoban: batched scorer (`scripts/build_val_labels.py --env sokoban`), d = 1..4, greedy, bf16. Batched and
+  sequential Ouro differ on near-ties (RQ2.2 D9: 2 of 66 Sokoban states), so val labels and test labels v1
+  come from different decoding paths. Accepted: val labels are training data only.
+- NESTful: sequential, through RQ1's unchanged `run_eval_b.py --split val` (separate `--out` / `--results-dir`).
+- Labels are built by our own builder (RQ1's `build_oracle_labels.py` overwrites RQ1 files and the registry).
+
+## R3. Backbone decoding in controller rollouts: greedy (Akash, 2026-11-25)
+- Spec §4 doesn't say how the frozen backbone decodes during controller training. Greedy: given the depths,
+  an episode is deterministic, so the group variance comes only from the controller's depth samples, and
+  training matches the greedy evaluation.
+- Consequence: a group whose 8 depth sequences all give the same reward is dropped (zero variance), as in RQ2.
+
+## R4. Use of val (Akash, 2026-11-25)
+- Val boards are split **by instance** (deterministic hash): ⅔ "fit" (supervised training, with an internal
+  early-stopping fold), ⅓ "tune" (uncertainty cutpoints, supervised prior shift, λ/checkpoint selection).
+  Test is touched only by the final harness.
+
+## R5. One episode-level harness, batched, for every policy (Akash, 2026-11-25)
+- Fixed depth and the exit gate are re-run in the RQ3 harness, so every curve in the main figure comes from
+  one code path (batched, bf16). RQ1's sequential Eval A numbers are only a cross-check column (D9).
+- The engine's exit hook records realized loops for batch row 0 only (`OuroEngine._exit_hook`). The harness
+  uses its own batch-aware hook (`alc/controller/gate_hook.py`); the engine is unchanged.
+
+## R6. Budget input in single-agent RQ3: constant 1.0
+- Spec §3 allows omitting it. The input slot is kept (2065-d input) so RQ4 can feed b_t/B; RQ3 feeds 1.0.

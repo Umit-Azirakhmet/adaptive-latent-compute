@@ -1,0 +1,30 @@
+{
+  "created": "2026-11-25T20:10:26",
+  "split": "test",
+  "use": "evaluation only (never training data)",
+  "files": {
+    "states": {
+      "path": "/home/achowd10/biml_RL_research/biml_rq_3_4/adaptive-latent-compute/outputs/rq1_depth_sweep/eval_b_states.jsonl",
+      "exists": true,
+      "lines": 10248,
+      "unique_state_hash": 10225,
+      "duplicate_lines": 23,
+      "bytes": 42468558,
+      "sha256": "58a60d18523a431a8ae0f358cdf33514818ad24aa7d023bb2eec31de4a3e82ba"
+    },
+    "labels": {
+      "path": "/home/achowd10/biml_RL_research/biml_rq_3_4/adaptive-latent-compute/experiments/rq1_depth_sweep/results/oracle_labels_v1.jsonl",
+      "exists": true,
+      "lines": 10225,
+      "unique_state_hash": 10225,
+      "duplicate_lines": 0,
+      "bytes": 2807479,
+      "sha256": "974de07029c343d420d64bab520228ab795a7ea5fd3d294ee03a743de8ed911a"
+    }
+  },
+  "labels_missing_from_states": 0,
+  "states_not_in_labels": 0,
+  "missing_examples": [],
+  "extra_examples": [],
+  "match": true
+}
