@@ -159,13 +159,18 @@ class ControllerTrainer:
         if not self.val_instances:
             return {}
         self.net.eval()
-        eps = self.collect(ControllerRule(self.net, "argmax"), self.val_instances, None)
+        m: Dict[str, Any] = {"step": self.step}
+        modes = self.cfg.get("val_modes", ["argmax", "sample"])
+        for mode in modes:  # argmax and sampled depths (spec §3 step 4: report both)
+            pre = "val/" if mode == "argmax" else "val_s/"
+            rule = ControllerRule(self.net, mode, seed=int(self.cfg.get("seed", 0)) * 7919 + 17)  # fixed val seed
+            eps = self.collect(rule, self.val_instances, None)
+            m.update(step_metrics(eps, pre))
+            for d in sorted({str(e.meta.get("difficulty")) for e in eps}):
+                sub = [e for e in eps if str(e.meta.get("difficulty")) == d]
+                m[f"{pre}success_{d}"] = sum(e.success for e in sub) / len(sub)
+                m[f"{pre}C_compute_{d}"] = float(np.mean([e.meta["C_compute"] or 0 for e in sub]))
         self.net.train()
-        m = {"step": self.step, **step_metrics(eps, "val/")}
-        for d in sorted({str(e.meta.get("difficulty")) for e in eps}):
-            sub = [e for e in eps if str(e.meta.get("difficulty")) == d]
-            m[f"val/success_{d}"] = sum(e.success for e in sub) / len(sub)
-            m[f"val/C_compute_{d}"] = float(np.mean([e.meta["C_compute"] or 0 for e in sub]))
         self._append("val_log.jsonl", m)
         return m
 

@@ -56,6 +56,7 @@ class FixedDepth:
 
 
 class UncertaintyRule:
+    reuse_ok = False  # needs the loop-1 next-token entropy, which the reuse path does not produce
     """Loop-1 next-token entropy → depth: d = 1 + #{cutpoints c : entropy > c} (spec §5).
 
     Higher uncertainty → more depth. ``cutpoints`` are 3 non-decreasing values.

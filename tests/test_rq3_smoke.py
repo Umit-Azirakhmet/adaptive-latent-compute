@@ -36,7 +36,7 @@ def test_train_controller_tiny_then_eval(tmp_path, monkeypatch):
     roll = [json.loads(l) for l in (out / "rollouts.jsonl").read_text().splitlines()]
     assert len(roll) == 2 * 2 * 2 and all(r["turns"] <= 2 for r in roll)
     assert all(r["reward"] == pytest.approx(r["R_task"] - 0.1 * r["C_compute"]) for r in roll)
-    assert all(r["flops_ctrl"] > 0 for r in roll)
+    assert all(r["flops_ctrl"] == 0 for r in roll)  # loop 1 shared with generation (R14)
     val = [json.loads(l) for l in (out / "val_log.jsonl").read_text().splitlines()]
     assert [v["step"] for v in val] == [0, 1, 2]
     final = out / "ckpt/final.pt"

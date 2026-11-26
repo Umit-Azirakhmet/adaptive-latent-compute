@@ -64,11 +64,13 @@ def collect_controlled_episodes(
     oracle: bool = False, group_ids: Optional[Sequence[str]] = None, reward_fn: Any = None, lam: float = 0.0,
     batch_size: int = 64, max_batch_tokens: Optional[int] = 32768, feat_batch_size: int = 16,
     feat_max_batch_tokens: Optional[int] = 32768, max_turns: Optional[int] = None, role: int = 0,
-    store_features: bool = False,
+    store_features: bool = False, reuse_loop1: bool = False,
 ) -> List[Episode]:
     """One full greedy episode per instance. Exactly one of ``rule`` / ``gate`` / ``oracle``.
 
     ``ep.reward`` = R_task − λ · C_compute when ``reward_fn`` is given (R_task in ``ep.meta``).
+    ``reuse_loop1``: for rules with ``reuse_ok`` (the controller MLP), loop 1 of generation is the feature pass
+    (:mod:`alc.controller.reuse`), so ``flops_ctrl`` = 0 (DECISIONS R14).
     """
     if sum([rule is not None, gate is not None, bool(oracle)]) != 1:
         raise ValueError("give exactly one of rule / gate / oracle")
@@ -104,7 +106,31 @@ def collect_controlled_episodes(
             search: List[float] = [0.0] * len(alive)
             none_flag: List[bool] = [False] * len(alive)
             outs: List[Optional[SampledAction]] = [None] * len(alive)
-            if rule is not None:
+            if rule is not None and reuse_loop1 and getattr(rule, "reuse_ok", False):
+                from alc.controller.baselines import DepthChoice
+                from alc.controller.reuse import sample_actions_reuse
+
+                n_a = len(alive)
+                lp, pr = np.zeros(n_a, np.float32), np.zeros((n_a, 4), np.float32)
+
+                def _choose(f, rows):
+                    b = TurnBatch(features=f, turn_idx=tidx[rows], budget=np.ones(len(rows), np.float32),
+                                  role=np.full(len(rows), role, np.int64),
+                                  meta={"instance_id": [envs[alive[r]].instance_id for r in rows]})
+                    ch = rule.choose(b)
+                    if ch.logp is not None:
+                        lp[rows] = ch.logp
+                    if ch.probs is not None:
+                        pr[rows] = ch.probs
+                    return ch.depths
+
+                acts, feats, depths = sample_actions_reuse(engine, ctxs, gen, _choose, batch_size=batch_size,
+                                                           max_batch_tokens=max_batch_tokens)
+                outs = list(acts)
+                choice = DepthChoice(depths, logp=lp, probs=pr)
+                reused = True
+            elif rule is not None:
+                reused = False
                 if getattr(rule, "needs_features", False):
                     feats = loop1_features(engine, ctxs, batch_size=feat_batch_size,
                                            max_batch_tokens=feat_max_batch_tokens)
@@ -125,11 +151,13 @@ def collect_controlled_episodes(
                     for r, a in zip(rows, acts):
                         outs[r] = a
             elif gate is not None:
+                reused = False
                 for r, (a, rl) in enumerate(_gate_actions(engine, ctxs, gen, float(gate), batch_size,
                                                           max_batch_tokens)):
                     outs[r], realized[r] = a, rl
                 depths = np.full(len(alive), 4, np.int64)
             else:
+                reused = False
                 cand = {d: sample_actions(engine, ctxs, gen, depth=d, batch_size=batch_size, batched=True,
                                           max_batch_tokens=max_batch_tokens) for d in DEPTHS}
                 depths = np.full(len(alive), 4, np.int64)
@@ -147,10 +175,13 @@ def collect_controlled_episodes(
                 m: Dict[str, Any] = {"turn_idx": int(tidx[r]), "depth": int(depths[r]),
                                      "prompt_tokens": o.prompt_tokens, "generated_tokens": o.generated_tokens,
                                      "flops_gen": float(o.flops), "latency_s": o.latency_s,
-                                     "flops_ctrl": float(controller_flops(o.prompt_tokens)) if feats is not None else 0.0,
+                                     "flops_ctrl": (float(controller_flops(o.prompt_tokens))
+                                                    if feats is not None and not reused else 0.0),
+                                     "loop1_reused": bool(reused),
                                      "realized_loops": realized[r], "flops_search": search[r]}
                 if feats is not None:
-                    m["entropy"], m["maxprob"] = float(feats.entropy[r]), float(feats.maxprob[r])
+                    if not reused:
+                        m["entropy"], m["maxprob"] = float(feats.entropy[r]), float(feats.maxprob[r])
                     if store_features:
                         m["x_pooled"] = feats.pooled[r].copy()
                         m["x_budget"], m["x_role"] = 1.0, int(role)

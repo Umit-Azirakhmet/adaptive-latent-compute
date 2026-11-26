@@ -113,8 +113,9 @@ def test_resume_trims_logs_and_continues(tmp_path):
     steps = [json.loads(l)["step"] for l in (tmp_path / "train_log.jsonl").read_text().splitlines()]
     assert steps == [1, 2, 3, 4]
     assert sorted({json.loads(l)["step"] for l in (tmp_path / "rollouts.jsonl").read_text().splitlines()}) == [1, 2, 3, 4]
-    vsteps = [json.loads(l)["step"] for l in (tmp_path / "val_log.jsonl").read_text().splitlines()]
-    assert vsteps == [0, 2, 4]
+    vrows = [json.loads(l) for l in (tmp_path / "val_log.jsonl").read_text().splitlines()]
+    assert [v["step"] for v in vrows] == [0, 2, 4]
+    assert all("val/success" in v and "val_s/success" in v and "val_s/mean_depth" in v for v in vrows)
     net, meta = load_controller(final)
     assert meta["step"] == 4 and meta["lam"] == 0.0
 

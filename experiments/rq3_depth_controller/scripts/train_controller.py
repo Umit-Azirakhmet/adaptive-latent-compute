@@ -122,7 +122,8 @@ def main(argv: Optional[List[str]] = None) -> int:
                                            batch_size=int(cfg.get("batch_size", 64)),
                                            max_batch_tokens=cfg.get("max_batch_tokens"),
                                            feat_batch_size=int(cfg.get("feat_batch_size", 16)),
-                                           max_turns=cfg.get("max_turns"))
+                                           max_turns=cfg.get("max_turns"),
+                                           reuse_loop1=bool(cfg.get("reuse_loop1", True)))
 
     out.mkdir(parents=True, exist_ok=True)
     (out / "config.json").write_text(json.dumps({**cfg, "backbone_adapter": getattr(eng, "adapter_path", None),

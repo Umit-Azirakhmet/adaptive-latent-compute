@@ -106,3 +106,17 @@ why, what was chosen. Decisions marked (Akash) were made by Akash on the date gi
   (D9). **The λ = 0 pilot ran with 32768, the λ = 0.1 pilot and later runs with 16384.**
 - NESTful val scoring waits for 36 GB free GPU memory before starting and runs with
   `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True`. Each attempt resumes from the states already scored.
+
+## R14. Loop-1 reuse (spec §3 "Optimization"), and sampled validation (2026-11-26)
+- Without reuse, the controller's loop-1 feature pass costs about one full depth-1 pass over the prompt
+  (~1.9 TFLOPs per Sokoban test state; ~20% of an episode's FLOPs in the GPU check), which cancels its FLOPs savings.
+- `alc/controller/reuse.py`: loop 1 over the prompt (minus its last token) fills Ouro's cache slots 0..L−1 and gives
+  the features; loops 2..d continue from the loop-1 states with Ouro's own layers; `generate` then processes the last
+  prompt token and decodes at depth d. Prompt FLOPs are d·T, so `flops_ctrl` = 0. Model files are unchanged.
+- Tested on a tiny model: identical tokens to plain batched generation at d = 1..4 (left padding, mixed depths in one
+  batch), first-step logits within 1e-4 of a full forward, pooled features equal to the separate pass.
+- On by default for the controller MLP (`reuse_loop1: true`; `--no-reuse-loop1` in eval_policies). The uncertainty
+  rule needs the loop-1 next-token entropy, which this path does not compute, so it keeps the separate pass.
+- The pilots (2026-11-25) ran **without** reuse.
+- In-training validation now runs argmax **and** sampled depths (`val/` and `val_s/`, fixed seed): at λ = 0.1 the
+  pilot's argmax stayed at d = 4 while sampling used a mean depth of 3.2.

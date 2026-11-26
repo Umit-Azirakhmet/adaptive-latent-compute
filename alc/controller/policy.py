@@ -53,6 +53,7 @@ class ControllerRule:
     """
 
     needs_features = True
+    reuse_ok = True  # reads only the pooled state: loop 1 can be shared with generation (alc.controller.reuse)
 
     def __init__(self, net: DepthPolicyNet, mode: str = "argmax", name: str = "controller",
                  depth_penalty: float = 0.0, seed: Optional[int] = None) -> None:

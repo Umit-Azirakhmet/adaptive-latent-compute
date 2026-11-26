@@ -21,3 +21,5 @@ val_at_start: true
 val_n_per_diff: 32            # val `tune` instances per difficulty (DECISIONS R4)
 save_every: 10
 keep_rollouts: true
+reuse_loop1: true             # loop 1 of generation is the controller's feature pass (DECISIONS R14)
+val_modes: [argmax, sample]   # in-training validation with argmax and with sampled depths
