@@ -152,14 +152,15 @@ def instances(env: str, split: str, diff: str, limit: Optional[int]) -> List[Tup
     return [(i, diff) for i in (ids[:limit] if limit else ids)]
 
 
-def episode_dir(split: str, limit: Optional[int]) -> Path:
-    return out_root() / "episodes" / (f"{split}_limit{limit}" if limit else split)
+def episode_dir(split: str, limit: Optional[int], tiny: bool = False) -> Path:
+    name = f"{split}_limit{limit}" if limit else split
+    return out_root() / ("episodes_tiny_smoke" if tiny else "episodes") / name
 
 
 def cmd_episodes(a: argparse.Namespace) -> int:
     pols = parse_policies(a.policies, level="episode")
     diffs = a.difficulty or list(DIFFS[a.env])
-    root = episode_dir(a.split, a.limit)
+    root = episode_dir(a.split, a.limit, a.tiny)
     todo = [(n, s, d) for n, s in pols for d in diffs if not (root / n / f"{a.env}_{d}.DONE").exists()]
     n_ep = {d: len(instances(a.env, a.split, d, a.limit)) for d in diffs}
     print(f"{len(todo)} cells to run ({sum(n_ep[d] for _, _, d in todo)} episodes) -> {root}")
@@ -172,7 +173,12 @@ def cmd_episodes(a: argparse.Namespace) -> int:
     from alc.rl.rewards import make_reward_fn
     from alc.rl.rollout import EnvPool, make_env_factory
 
-    eng = load_policy(a.policy_model, device=a.device, depth=4)
+    if a.tiny:  # CPU smoke run: tiny random Ouro, separate output dir, no summary CSV in results/
+        from alc.controller.testing import tiny_ouro_engine_real_tok
+
+        eng = tiny_ouro_engine_real_tok(depth=4)
+    else:
+        eng = load_policy(a.policy_model, device=a.device, depth=4)
     pool = EnvPool(make_env_factory(a.env))
     reward = make_reward_fn(a.env)
     meta = {"policy_model": a.policy_model, "adapter_path": getattr(eng, "adapter_path", None), "gpu": eng.gpu,
@@ -183,7 +189,7 @@ def cmd_episodes(a: argparse.Namespace) -> int:
         kw = {"rule": s["rule"]} if s["kind"] == "rule" else ({"gate": s["threshold"]} if s["kind"] == "gate"
                                                               else {"oracle": True})
         eps = collect_controlled_episodes(eng, pool, inst, reward_fn=reward, batch_size=a.batch_size,
-                                          max_batch_tokens=a.max_batch_tokens, **kw)
+                                          max_batch_tokens=a.max_batch_tokens, max_turns=a.max_turns, **kw)
         cell = root / name
         cell.mkdir(parents=True, exist_ok=True)
         with open(cell / f"{a.env}_{d}.jsonl", "w") as f:
@@ -192,13 +198,13 @@ def cmd_episodes(a: argparse.Namespace) -> int:
         (cell / "meta.json").write_text(json.dumps(meta, indent=2))
         (cell / f"{a.env}_{d}.DONE").write_text(f"{len(eps)} episodes in {time.time() - t0:.0f}s\n")
         print(f"{name} {a.env}/{d}: {sum(e.success for e in eps)}/{len(eps)} solved, {time.time() - t0:.0f}s", flush=True)
-    return summarize(a.split, a.env, a.limit)
+    return summarize(a.split, a.env, a.limit, a.tiny)
 
 
-def summarize(split: str, env: str, limit: Optional[int] = None) -> int:
+def summarize(split: str, env: str, limit: Optional[int] = None, tiny: bool = False) -> int:
     from alc.controller import harness as H
 
-    root = episode_dir(split, limit)
+    root = episode_dir(split, limit, tiny)
     rows_out = []
     for cell in sorted(p for p in root.glob("*") if p.is_dir()):
         allrows = []
@@ -213,7 +219,7 @@ def summarize(split: str, env: str, limit: Optional[int] = None) -> int:
     if not rows_out:
         print(f"no finished cells under {root}")
         return 0
-    out = RESULTS / f"episodes_{split}{f'_limit{limit}' if limit else ''}_{env}.csv"
+    out = (root / f"summary_{env}.csv") if tiny else RESULTS / f"episodes_{split}{f'_limit{limit}' if limit else ''}_{env}.csv"
     write_csv(out, rows_out)
     print(f"wrote {out}")
     return 0
@@ -240,6 +246,8 @@ def build_parser() -> argparse.ArgumentParser:
     e.add_argument("--device", default=None)
     e.add_argument("--batch-size", type=int, default=64)
     e.add_argument("--max-batch-tokens", type=int, default=32768)
+    e.add_argument("--max-turns", type=int, default=None, help="cap episode length (smoke runs only)")
+    e.add_argument("--tiny", action="store_true", help="CPU smoke run with a tiny random Ouro")
     e.add_argument("--dry-run", action="store_true")
     m = sub.add_parser("summarize")
     m.add_argument("--env", required=True, choices=["sokoban", "nestful"])

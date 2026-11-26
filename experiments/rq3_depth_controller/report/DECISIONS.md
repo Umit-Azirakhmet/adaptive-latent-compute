@@ -77,3 +77,23 @@ why, what was chosen. Decisions marked (Akash) were made by Akash on the date gi
   `prompt_hash`, `parse_action`, `checker_state` and the state builders from `run_eval_b.py`, so prompts, parsing
   and the checker are byte-identical to RQ1's. These helpers write nothing; RQ1's folders are never written.
   NESTful val scoring runs RQ1's script unchanged, with its outputs redirected to `outputs/rq3_depth_controller/`.
+
+## R11. Val states identical to test states are excluded from the val labels (2026-11-25)
+- The val state set (`build_val_labels.py states`, RQ1's builder, CPU, 6 min 23 s): 9,009 lines, 8,985 unique
+  hashes; Sokoban 900 boards (6,869 reference + 874 recovery states), NESTful 186 instances (966 + 300).
+- 41 val state hashes are also test (labels v1) hashes, all easy Sokoban: RAGEN generates some identical 6×6
+  boards under val and test seeds (e.g. `sokoban-easy-100232` = `sokoban-easy-200183`), so the prompts are
+  byte-identical. These states are dropped from the val labels (count in `oracle_labels_val_meta.json`), so the
+  supervised MLP never trains on a test prompt. Episode-level val/test boards are not changed (frozen splits).
+
+## R12. RL controller training details
+- Rollouts: B = 16 tasks × G = 8 episodes; the 8 episodes of a group differ only in the sampled depths (R3).
+  log π is recomputed with gradient from the stored controller input; loss averaged over kept episodes.
+- Entropy bonus η: 0.01 → 0 linearly over the run; Adam lr 1e-4, grad clip 1.0 (spec §4). Not taken from
+  `configs/common/grpo_config.yaml`, which configures backbone RL and is unchanged.
+- Training instances: Sokoban train seeds, easy only for the first 30% of steps, then easy/medium 50/50 (no hard:
+  spec §4 generalization test). NESTful: bucket 2, then 2/3 at 60/40 (4+ held out).
+- In-training validation: argmax depths on 32 val `tune` instances per difficulty (including hard / 4+) every 10
+  steps; used to pick λ and checkpoints (R4).
+- Not implemented yet (spec §7 fallbacks, only if the pilot shows collapse): λ curriculum, supervised warm start
+  (`init:` in the config already loads a controller checkpoint).

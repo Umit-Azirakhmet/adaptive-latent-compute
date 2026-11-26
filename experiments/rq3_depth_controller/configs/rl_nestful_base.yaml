@@ -1,0 +1,7 @@
+base: experiments/rq3_depth_controller/configs/rl_base.yaml
+env: nestful
+curriculum:                   # buckets 2 and 3 for training; 4+ held out for generalization
+  phases:
+    - {until: 0.3, mix: {"2": 1.0}}
+    - {until: 1.0, mix: {"2": 0.6, "3": 0.4}}
+val_difficulties: ["2", "3", "4+"]

@@ -1,0 +1,6 @@
+base: experiments/rq3_depth_controller/configs/rl_sokoban_base.yaml
+lam: 0
+steps: 10
+val_every: 5
+save_every: 5
+val_n_per_diff: 32

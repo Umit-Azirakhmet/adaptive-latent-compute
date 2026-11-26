@@ -1,0 +1,23 @@
+# RQ3 RL controller, shared settings (spec §4). Per-run files set `base: rl_base.yaml` and override.
+# configs/common/grpo_*.yaml are NOT used or changed: the backbone is frozen, only the controller trains.
+policy_model: ouro_sft        # backbone (option A, DECISIONS R1); frozen, greedy decoding (R3)
+lam: 0.0
+steps: 100
+tasks_per_step: 16            # B
+group_size: 8                 # G  -> 128 episodes / step
+lr: 1.0e-4
+eta0: 0.01                    # entropy bonus, linear decay to 0
+eta_decay_until: 1.0          # fraction of steps
+grad_clip: 1.0
+adv_eps: 1.0e-6
+seed: 0
+init: null                    # path to a supervised .pt for a warm start (only if RL collapses, spec §2)
+max_turns: null               # env default
+batch_size: 64
+max_batch_tokens: 32768
+feat_batch_size: 16
+val_every: 10
+val_at_start: true
+val_n_per_diff: 32            # val `tune` instances per difficulty (DECISIONS R4)
+save_every: 10
+keep_rollouts: true

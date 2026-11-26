@@ -1,0 +1,2 @@
+base: experiments/rq3_depth_controller/configs/rl_nestful_base.yaml
+lam: 0.4

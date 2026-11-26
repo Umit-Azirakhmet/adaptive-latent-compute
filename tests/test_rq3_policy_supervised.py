@@ -165,3 +165,22 @@ def test_tune_uncertainty_script(tmp_path, monkeypatch):
     assert tu.main(["--env", "sokoban", "--labels", str(lab), "--targets", "1.5", "3"]) == 0
     rules = json.loads((tmp_path / "uncertainty_rules_sokoban.json").read_text())
     assert [round(r["tune_mean_depth"], 1) for r in rules] == [1.5, 3.0]
+
+
+def test_val_labels_exclude_states_identical_to_test(tmp_path, monkeypatch):
+    import build_val_labels as bv
+
+    monkeypatch.setattr(bv, "val_dir", lambda: tmp_path)
+    t = tmp_path / "sokoban_batched" / "rq3_val_turns.jsonl"
+    t.parent.mkdir(parents=True)
+    rows = [{"condition": f"ouro_d{d}", "depth": d, "state_hash": h, "correct": d >= 3, "env": "sokoban",
+             "instance_id": "sokoban-easy-1", "turn_idx": 0, "turn_type": "planning", "difficulty": "easy"}
+            for h in ("keep", "dup") for d in (1, 2, 3, 4)]
+    t.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    test = tmp_path / "test.jsonl"
+    test.write_text(json.dumps({"state_hash": "dup"}) + "\n")
+    out = tmp_path / "val.jsonl"
+    assert bv.main(["labels", "--out", str(out), "--test-labels", str(test)]) == 0
+    got = [json.loads(l)["state_hash"] for l in out.read_text().splitlines()]
+    assert got == ["keep"]
+    assert json.loads((tmp_path / "val_meta.json").read_text())["excluded_identical_to_test"] == 1

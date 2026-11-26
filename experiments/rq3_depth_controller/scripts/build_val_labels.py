@@ -85,6 +85,10 @@ def build_labels(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     return out
 
 
+def test_state_hashes(path: Path) -> set:
+    return {json.loads(l)["state_hash"] for l in path.read_text().splitlines() if l.strip()}
+
+
 def read_jsonl(p: Path) -> List[Dict[str, Any]]:
     return [json.loads(l) for l in p.read_text().splitlines() if l.strip()] if p.exists() else []
 
@@ -174,12 +178,13 @@ def nestful_commands(policy: str = "ouro_sft") -> List[str]:
     s = ROOT / "experiments/rq1_depth_sweep/scripts/run_eval_b.py"
     o = nestful_out()
     return [f"{PY} {s} --policy {policy} --depth {d} --env nestful --split val --states {states_path()} "
-            f"--out {o} --results-dir {o}/summaries" for d in DEPTHS]
+            f"--out {o}/d{d} --results-dir {o}/d{d}/summaries" for d in DEPTHS]
 
 
 def cmd_labels(a: argparse.Namespace) -> int:
     rows = [r for r in read_jsonl(sokoban_turns_path()) if r["env"] == "sokoban"]
-    rows += [r for r in read_jsonl(nestful_out() / "rq1_turns.jsonl") if r["env"] == "nestful"]
+    for p in sorted(nestful_out().glob("d[1-4]/rq1_turns.jsonl")):  # one dir per depth (parallel-safe)
+        rows += [r for r in read_jsonl(p) if r["env"] == "nestful"]
     states = {}
     if states_path().exists():
         from cache_features import unique_states
@@ -190,12 +195,11 @@ def cmd_labels(a: argparse.Namespace) -> int:
     if stray:
         print(f"{len(stray)} labelled states are not in {states_path()}; stopping")
         return 3
-    v1 = ROOT / "experiments/rq1_depth_sweep/results/oracle_labels_v1.jsonl"
-    test_hashes = {json.loads(l)["state_hash"] for l in v1.read_text().splitlines() if l.strip()}
-    overlap = sum(l["state_hash"] in test_hashes for l in labels)
-    if overlap:
-        print(f"{overlap} val states share a hash with test labels v1; stopping (leakage check)")
-        return 3
+    # Leakage guard (DECISIONS R11): RAGEN generates some identical easy boards under val and test seeds, so a
+    # few val prompts are byte-identical to test states. They are excluded from the val labels.
+    test_hashes = test_state_hashes(Path(a.test_labels))
+    excluded = [l for l in labels if l["state_hash"] in test_hashes]
+    labels = [l for l in labels if l["state_hash"] not in test_hashes]
     out = Path(a.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     with open(out, "w") as f:
@@ -204,7 +208,9 @@ def cmd_labels(a: argparse.Namespace) -> int:
     meta: Dict[str, Any] = {"created": dt.datetime.now().isoformat(timespec="seconds"), "split": "val",
                             "states_file": str(states_path()), "n_states_file": len(states),
                             "sokoban_source": "batched (build_val_labels.py score-sokoban)",
-                            "nestful_source": "sequential (run_eval_b.py)", "per_env": {}}
+                            "nestful_source": "sequential (run_eval_b.py)",
+                            "excluded_identical_to_test": len(excluded),
+                            "excluded_by_env": dict(collections.Counter(l["env"] for l in excluded)), "per_env": {}}
     for env in ("sokoban", "nestful"):
         L = [l for l in labels if l["env"] == env]
         if not L:
@@ -238,6 +244,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     sub.add_parser("nestful-commands")
     lb = sub.add_parser("labels")
     lb.add_argument("--out", default=str(RESULTS / "oracle_labels_val.jsonl"))
+    lb.add_argument("--test-labels", default=str(ROOT / "experiments/rq1_depth_sweep/results/oracle_labels_v1.jsonl"))
     a = ap.parse_args(argv)
     if a.cmd == "states":
         return cmd_states(a)

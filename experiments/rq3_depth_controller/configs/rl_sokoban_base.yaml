@@ -1,0 +1,7 @@
+base: experiments/rq3_depth_controller/configs/rl_base.yaml
+env: sokoban
+curriculum:                   # train on easy + medium only; hard is the generalization test (spec §4)
+  phases:
+    - {until: 0.3, mix: {easy: 1.0}}
+    - {until: 1.0, mix: {easy: 0.5, medium: 0.5}}
+val_difficulties: [easy, medium, hard]
