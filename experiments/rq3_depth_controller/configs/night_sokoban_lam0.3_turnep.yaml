@@ -1,0 +1,7 @@
+base: experiments/rq3_depth_controller/configs/rl_sokoban_base.yaml
+lam: 0.3
+steps: 50
+val_every: 10
+save_every: 10
+advantage: turn_rtg
+turn_adv_scale: episode        # corrected per-turn credit (DECISIONS R18)

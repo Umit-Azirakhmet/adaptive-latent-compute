@@ -166,3 +166,10 @@ why, what was chosen. Decisions marked (Akash) were made by Akash on the date gi
   Implemented and tested on CPU only; **not run** (Akash decides).
 - The best checkpoint of the rerun is its step-10 one (the first validation), already collapsed; its test evaluation
   in the chain is kept for completeness, not as a candidate.
+
+## R19. Overnight chain 2026-11-26/27 (Akash asked to keep the GPU busy)
+- `run_pipeline.py --set night`, started by `watchdog.py --set night --after next` when the evening chain is done:
+  (1) supervised MLP (`none`→4, `none` dropped; argmax, β = 0) on the 900 test boards; (2) the R18 rule
+  (`turn_rtg` + `turn_adv_scale: episode`), λ = 0.3; (3) λ = 0.3, episode credit, **seed 1** (does the sweep's step-30
+  result reproduce?); (4) λ = 0.2, episode credit. 50 steps each, val every 10, best checkpoint by val score, then
+  its test evaluation (argmax + sampled). Same settings as R15 otherwise; one GPU job at a time.

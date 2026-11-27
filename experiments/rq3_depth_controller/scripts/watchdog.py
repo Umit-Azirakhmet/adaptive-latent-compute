@@ -48,6 +48,11 @@ def last_runner_refused(d: Path) -> bool:
     return bool(lines) and "refusing" in lines[-1]
 
 
+def watchdog_alive(step_set: str) -> bool:
+    o = subprocess.run(["pgrep", "-af", f"watchdog.py --set {step_set}"], capture_output=True, text=True).stdout
+    return any("python" in l and "bash -c" not in l and str(os.getpid()) != l.split()[0] for l in o.splitlines())
+
+
 def runner_alive(step_set: str) -> bool:
     from status import runner_alive as alive
 
@@ -71,6 +76,8 @@ def main(argv: Optional[List[str]] = None, *, sleep=time.sleep, alive=None, star
     ap.add_argument("--interval", type=float, default=120.0)
     ap.add_argument("--max-restarts", type=int, default=3)
     ap.add_argument("--gpu-wait", type=float, default=600.0, help="wait after a 'GPU busy' refusal")
+    ap.add_argument("--after", default=None, help="first wait until this step set's pipeline is DONE (or its runner and "
+                                                    "watchdog are gone)")
     a = ap.parse_args(argv)
     d = pipe_dir(a.set)
     d.mkdir(parents=True, exist_ok=True)
@@ -82,7 +89,12 @@ def main(argv: Optional[List[str]] = None, *, sleep=time.sleep, alive=None, star
             f.write(f"[{dt.datetime.now().isoformat(timespec='seconds')}] {msg}\n")
 
     restarts = 0
-    log(f"watchdog start (pid {os.getpid()}) set={a.set}")
+    log(f"watchdog start (pid {os.getpid()}) set={a.set}" + (f", after {a.after}" if a.after else ""))
+    if a.after:
+        prev = pipe_dir(a.after)
+        while not ("PIPELINE DONE" in last_event(prev) or (not runner_alive(a.after) and not watchdog_alive(a.after))):
+            sleep(a.interval)
+        log(f"{a.after} finished ({last_event(prev)[:120]}); starting {a.set}")
     while True:
         ev = last_event(d)
         if "PIPELINE DONE" in ev:

@@ -97,8 +97,23 @@ def next_steps() -> List[Step]:
     ]
 
 
+def night_steps() -> List[Step]:
+    """Overnight 2026-11-26/27, Sokoban, one GPU job at a time: supervised MLP on test episodes; corrected per-turn
+    credit (R18); λ = 0.3 with seed 1 (reproducibility); λ = 0.2 (another curve point). Each training run is
+    followed by a test evaluation of its best-validation checkpoint (argmax + sampled)."""
+    ck = f"{R}/controllers"
+    ev = [PY, f"{S}/eval_policies.py", "episodes", "--env", "sokoban", "--split", "test", "--policies"]
+    st = [Step("eval_supervised", "L", [ev + [f"controller:{R}/supervised_sokoban_as4.pt:argmax",
+                                               f"controller:{R}/supervised_sokoban_drop.pt:argmax"]])]
+    for stem, seed in (("night_sokoban_lam0.3_turnep", 0), ("night_sokoban_lam0.3_ep", 1), ("night_sokoban_lam0.2_ep", 0)):
+        best = f"{ck}/rq3_{stem}_s{seed}_best.pt"
+        st.append(Step(f"train_{stem}", "L", [[PY, f"{S}/train_controller.py", "--config", f"{C}/{stem}.yaml"]]))
+        st.append(Step(f"eval_{stem}", "L", [ev + [f"controller:{best}:argmax", f"controller:{best}:sample"]]))
+    return st
+
+
 STEP_SETS = {"main": default_steps, "sweep_sokoban": lambda: sweep_steps("sokoban", ["0.1", "0.3"]),
-             "next": next_steps}
+             "next": next_steps, "night": night_steps}
 
 
 class Pipeline:

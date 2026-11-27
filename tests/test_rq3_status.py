@@ -79,3 +79,51 @@ def test_watchdog_gives_up_and_waits_on_busy_gpu(tmp_path, monkeypatch):
                  alive=lambda: False, start=lambda: starts.append(1) or 1)
     assert rc == 1 and 7 in slept and len(starts) == 1
     assert "GPU busy" in (d / "watchdog.log").read_text()
+
+
+def test_watchdog_waits_for_previous_set(tmp_path, monkeypatch):
+    import watchdog as wd
+
+    dirs = {"prev": tmp_path / "prev", "x": tmp_path / "x"}
+    for d in dirs.values():
+        d.mkdir()
+    monkeypatch.setattr(wd, "pipe_dir", lambda s: dirs[s])
+    monkeypatch.setattr(wd, "runner_alive", lambda s: True)
+    monkeypatch.setattr(wd, "watchdog_alive", lambda s: True)
+    (dirs["prev"] / "events.log").write_text("[t] START a\n")
+    calls = []
+
+    def sleep(s):
+        calls.append(s)
+        if len(calls) == 3:  # the previous pipeline finishes while we wait
+            (dirs["prev"] / "events.log").write_text("[t] PIPELINE DONE\n")
+
+    def start():
+        (dirs["x"] / "events.log").write_text("[t] PIPELINE DONE\n")
+        return 1
+
+    assert wd.main(["--set", "x", "--after", "prev", "--interval", "0"], sleep=sleep, alive=lambda: False,
+                   start=start) == 0
+    assert len(calls) >= 3 and "prev finished" in (dirs["x"] / "watchdog.log").read_text()
+
+
+def test_night_set_paths_consistent():
+    import run_pipeline as rp
+
+    st = rp.STEP_SETS["night"]()
+    assert [s.name for s in st][0] == "eval_supervised" and len(st) == 7
+    for s in st:
+        for c in s.cmds:
+            for x in c:
+                if x.startswith("controller:experiments/rq3_depth_controller/results/supervised"):
+                    assert (ROOT / x.split(":")[1]).exists()
+                if x.endswith(".yaml"):
+                    assert (ROOT / x).exists()
+    # eval steps point at <run_id>_best.pt, with the run_id train_controller derives from the config
+    import train_controller as tc
+
+    for s in st:
+        if s.name.startswith("train_"):
+            cfg = tc.load_cfg(s.cmds[0][-1])
+            ev = next(e for e in st if e.name == "eval_" + s.name[len("train_"):])
+            assert any(f"{cfg['run_id']}_best.pt" in x for x in ev.cmds[0])
