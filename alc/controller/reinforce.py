@@ -32,10 +32,15 @@ def eta_at(step: int, total_steps: int, eta0: float = 0.01, decay_until: float =
 
 
 def turn_inputs(episodes: Sequence[Episode]) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
-    """Stacked controller inputs of every turn: ``(pooled, budget, role, depth_idx, episode_idx)``."""
+    """Stacked controller inputs of every turn: ``(pooled, budget, role, depth_idx, episode_idx)``.
+
+    Turns whose depth was forced (RQ4 budget soft cap: ``meta['forced']``) are skipped: the controller did not choose them.
+    """
     pooled, budget, role, a, ep = [], [], [], [], []
     for j, e in enumerate(episodes):
         for t in e.turns:
+            if t.meta.get("forced"):
+                continue
             if "x_pooled" not in t.meta:
                 raise ValueError("turn has no stored controller input (collect with store_features=True)")
             pooled.append(t.meta["x_pooled"])
@@ -43,6 +48,8 @@ def turn_inputs(episodes: Sequence[Episode]) -> Tuple[torch.Tensor, torch.Tensor
             role.append(t.meta.get("x_role", 0))
             a.append(int(t.depth) - 1)
             ep.append(j)
+    if not pooled:
+        raise ValueError("no trainable turns (every turn was forced by the budget cap)")
     return (torch.tensor(np.stack(pooled), dtype=torch.float32), torch.tensor(budget, dtype=torch.float32),
             torch.tensor(role, dtype=torch.long), torch.tensor(a, dtype=torch.long), torch.tensor(ep, dtype=torch.long))
 
