@@ -1,0 +1,53 @@
+\section{Implementation}\label{app:impl}
+All code is in the repository on branch \code{rq3\_4-depth-controller}. The backbone files and \code{third\_party/} are unchanged.
+
+\subsection{Library: \code{alc/controller/}}
+{\small
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{.40\textwidth}X@{}}
+\toprule
+Module / main functions & Role \\
+\midrule
+\code{features.py}: \code{loop1\_features}, \code{controller\_obs\_text} & One depth-1 forward per batch (right-padded); pooled loop-1 state over the last user message; loop-1 next-token entropy and max-probability. \\
+\code{cache.py}: \code{FeatureCache}, \code{engine\_meta} & Feature shards keyed by state hash, written atomically; refuses a cache built with another backbone, adapter hash, dtype or feature version. \\
+\code{policy.py}: \code{DepthPolicyNet}, \code{ControllerRule}, \code{save/load\_controller}, \code{extend\_roles} & The controller network; argmax or seeded sampling; prior shift $\beta$; checkpoint format; adding role rows for RQ4. \\
+\code{baselines.py}: \code{FixedDepth}, \code{UncertaintyRule}, \code{fit\_cutpoints}, \code{LabelOracle}, \code{candidate\_correct} & Depth rules; quantile cutpoints for a target depth mix; label oracle; strict-checker test of a candidate action without stepping the env. \\
+\code{reuse.py}: \code{sample\_actions\_reuse} & Loop-1 reuse (\S\ref{sec:reuse}): loop 1 with the controller in the middle, loops $2..d$ per depth group, \code{generate} with the prefilled cache. \\
+\code{gate\_hook.py}: \code{RealizedLoops} & Per-row realized exit loop at every forward (the engine's own hook records row 0 only). \\
+\code{rollout.py}: \code{collect\_controlled\_episodes}, \code{episode\_record} & Episodes with per-row depth (rule, gate or online oracle), greedy backbone, per-turn meta (depth, tokens, FLOPs, realized loops, log-prob, stored controller input). \\
+\code{compute.py}: \code{episode\_compute}, \code{controller\_flops} & Eq.~(\ref{eq:ccompute})--(\ref{eq:flops}) per episode, including realized gate loops. \\
+\code{reinforce.py}: \code{reinforce\_loss}, \code{turn\_rtg\_advantages}, \code{reinforce\_turn\_loss}, \code{ControllerTrainer} & Episode and per-turn credit; entropy schedule; training loop with resume, log trimming, argmax+sampled validation and best-checkpoint selection. \\
+\code{supervised.py}: \code{train\_supervised}, \code{penalty\_grid}, \code{targets} & Cross-entropy training with early stopping; prior-shift grid. \\
+\code{harness.py}: \code{eval\_rule\_states}, \code{eval\_gate\_states}, \code{summarize\_states}, \code{summarize\_episodes}, \code{success\_at}, \code{compute\_at}, \code{pareto\_area}, \code{cluster\_bootstrap} & State-level and episode-level evaluation; frontier utilities; instance-clustered bootstrap. \\
+\code{testing.py}: \code{tiny\_ouro\_engine\_real\_tok} & A random 2-layer Ouro with the real tokenizer for CPU tests and smoke runs. \\
+\bottomrule
+\end{tabularx}}
+
+\subsection{Scripts: \code{experiments/rq3\_depth\_controller/scripts/}}
+{\small
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{.40\textwidth}X@{}}
+\toprule
+Script & Purpose \\
+\midrule
+\code{check\_label\_states.py} & Hash match of the RQ1 state file and labels v1; manifest with sha256. \\
+\code{cache\_features.py} & Cache loop-1 features of a state file (resumable). \\
+\code{build\_val\_labels.py} & Val states; batched Sokoban scoring; resumable sequential NESTful scoring through RQ1's script; labels with the fit/tune split and the test-overlap exclusion. \\
+\code{train\_supervised.py}, \code{tune\_uncertainty.py} & Supervised MLP and uncertainty cutpoints on val. \\
+\code{train\_controller.py} & RL training (configs in \code{configs/}); \code{--tiny} CPU smoke mode. \\
+\code{eval\_policies.py} & \code{state}, \code{episodes} and \code{summarize} for every policy spec (\code{fixed:d}, \code{gate:t}, \code{oracle}, \code{uncertainty:json}, \code{controller:pt[:mode[:β]]}). \\
+\code{run\_pipeline.py}, \code{watchdog.py}, \code{status.py} & Step sets run in lanes with retries and resume; restarts after failures; progress and ETA. \\
+\code{analysis/rq3\_report/make\_all.py} & Every figure, table and number of this report. \\
+\bottomrule
+\end{tabularx}}
+
+\subsection{Tests}\label{app:tests}
+Every module has CPU pytest tests (\code{tests/test\_rq3\_*.py}), among them: features equal to \code{first\_loop\_state} and independent of batch composition; mixed-depth rollouts equal to fixed-depth rollouts; batched gate loops equal to the sequential engine's; loop-1 reuse identical in tokens and within $10^{-4}$ in logits to plain generation; REINFORCE gradient sign, zero-variance groups, a toy bandit in which $\lambda$ moves the depth; per-turn returns summing to the episode reward; the turn-scale versus episode-scale advantage on cost-only late turns; resume and log trimming; pipeline retries and watchdog restarts; a CPU end-to-end smoke run.
+
+\subsection{Reproduce this report}
+\begin{Verbatim}[fontsize=\small]
+export PYTHONPATH=$PWD HF_HUB_OFFLINE=1
+P=/home/achowd10/miniconda3/envs/alc/bin/python
+$P experiments/rq3_depth_controller/analysis/rq3_report/make_all.py
+cd experiments/rq3_depth_controller/report/rq3_report
+tectonic rq3_depth_controller_report.tex     # conda env alc_tex
+\end{Verbatim}
+Raw episode rows, run logs and caches are under \code{outputs/rq3\_depth\_controller/}; summaries and controller checkpoints under \code{experiments/rq3\_depth\_controller/results/}. Decisions R1--R20 are in \code{report/DECISIONS.md}.

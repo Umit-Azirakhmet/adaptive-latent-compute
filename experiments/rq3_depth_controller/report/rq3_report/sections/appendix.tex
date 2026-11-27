@@ -1,0 +1,22 @@
+\section{Settings, prompt and decisions}
+\widetab{hyper}{Controller training settings (the $\lambda=0.2$ run; all 50-step runs share them except $\lambda$, seed and credit rule).}{tab:hyper}
+
+\subsection{Prompt}\label{app:prompt}
+The first Sokoban test state, verbatim (every policy sees exactly this text; generation continues after the prefill):
+{\scriptsize\VerbatimInput[frame=single]{tables/prompt_example.txt}}
+
+\subsection{Decisions that differ from the spec}
+\begin{itemize}
+\item R1: backbone \code{ouro\_sft} + labels v1 (fallback option A); labels v1 for evaluation only.
+\item R2, R4, R11: val labels (Sokoban batched), the fit/early-stop/tune split, 41 val states identical to test states excluded.
+\item R3: greedy backbone in controller rollouts.
+\item R5, R8: one batched episode harness for every policy; batch-aware gate recorder; state-level and episode-level tiers.
+\item R6: constant budget input in single-agent RQ3.
+\item R7: pooled span = last user message.
+\item R13: generation batch cap 16,384 tokens after an out-of-memory error with two jobs on one GPU.
+\item R14: loop-1 reuse; argmax and sampled validation.
+\item R15, R19: $\lambda\in\{0.1,0.2,0.3\}$, 50 steps, one GPU job at a time.
+\item R16: Sokoban only for RQ3 and RQ4.
+\item R17, R18: per-turn credit (turn scale, then episode scale); best checkpoint by validation.
+\item R20: outcome of the last runs.
+\end{itemize}

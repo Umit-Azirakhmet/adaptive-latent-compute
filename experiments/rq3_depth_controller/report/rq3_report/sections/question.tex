@@ -1,0 +1,13 @@
+\section{Question, hypothesis and scope}\label{sec:question}
+\textbf{RQ3.} Can an RL-trained per-turn depth controller improve task success under constrained inference compute?
+
+\textbf{H3.} A controller trained on task reward minus compute cost achieves a better success-versus-compute trade-off than fixed depth, Ouro's exit gate or an uncertainty rule, and its chosen depths track the oracle depths. \emph{Refuted if} the learned controller's success-vs-compute curve does not beat the fixed-depth and gate curves at matched compute. The stated target: at least 25--30\% less compute than $d=4$ at equal success.
+
+\textbf{Scope of this report.} Following the spec's fallback for short GPU time (decision log R16), RQ3 was run on \textbf{Sokoban only}. NESTful has validation labels, a supervised MLP and an uncertainty rule, evaluated on test \emph{states} only (decision log R2, R9). The backbone is \code{ouro\_sft} with the RQ1 oracle labels v1 (\emph{option A} of the handoff, R1): no RL backbone is used, and labels v1 are test-split, so they are used for evaluation only.
+
+\paragraph{Contributions of this study.}
+\begin{enumerate}
+\item A depth-controller library (\code{alc/controller/}, Appendix~\ref{app:impl}) with loop-1 features, an MLP controller with a role-embedding hook for RQ4, loop-1 reuse that makes the controller free in FLOPs, a batch-aware exit-gate recorder, an online oracle, REINFORCE with three credit rules, and one evaluation harness for every depth policy.
+\item A complete Sokoban comparison on 900 test boards: 4 fixed depths, 4 gate thresholds, the oracle, 2 supervised MLPs and 6 RL checkpoints (argmax and sampled).
+\item A diagnosis of the RL training collapse, with a measured mechanism for one of the credit rules (\S\ref{sec:collapse}).
+\end{enumerate}

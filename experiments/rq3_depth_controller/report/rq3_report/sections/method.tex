@@ -1,0 +1,69 @@
+\section{Method}\label{sec:method}
+Figure~\ref{fig:pipeline} shows the whole study. Every depth policy is a function from the current context to a depth $d\in\{1,2,3,4\}$, and every policy is scored by the same two harnesses.
+\fig{svg_pipeline}{The RQ3 pipeline. Test states and test boards are used only for evaluation; the supervised MLP trains on validation labels; the RL controller trains on train boards.}{fig:pipeline}
+
+\subsection{Controller input: loop-1 features}
+For a context $c$ (chat messages + the \code{<answer>} prefill), tokenised to $T$ tokens, loop 1 of the frozen backbone gives post-norm states $h^{(1)}_1,\dots,h^{(1)}_T\in\mathbb{R}^{2048}$. Let $\mathcal{O}\subseteq\{1..T\}$ be the tokens of the last user message (the current board, its legend and the moves left). The feature is the mean
+\begin{equation}
+\bar h(c)=\frac{1}{|\mathcal{O}|}\sum_{i\in\mathcal{O}} h^{(1)}_i .
+\end{equation}
+The span is always the last user message (R7), so features from saved states and from live environments are computed the same way. The same pass also gives the loop-1 next-token distribution at the last position, $q=\mathrm{softmax}(W_{\text{head}}h^{(1)}_T)$, used only by the uncertainty rule. Features of the test and val states are cached by state hash (\code{alc/controller/cache.py}).
+
+\subsection{Controller network}
+\begin{equation}
+x_t=\big[\mathrm{LN}(\bar h_t);\ b_t;\ e_{\text{role}}\big]\in\mathbb{R}^{2065},\qquad
+\pi_\phi(d\mid x_t)=\mathrm{softmax}\big(W_2\,\mathrm{ReLU}(W_1x_t+c_1)+c_2\big)_d ,
+\end{equation}
+with $W_1\in\mathbb{R}^{256\times2065}$, $W_2\in\mathbb{R}^{4\times256}$ (0.53M parameters). $b_t$ is the normalised remaining budget (constant 1 in single-agent RQ3, R6) and $e_{\text{role}}\in\mathbb{R}^{16}$ a role embedding (role 0 here; rows for planner, executor and validator are reserved for RQ4). In evaluation the controller takes $\arg\max_d\pi_\phi$; in training it samples. Optionally a prior shift $\beta$ subtracts $\beta d$ from the logits to trade compute (used for the supervised MLP's grid only).
+
+\subsection{Depth policies}\label{sec:policies}
+\begin{description}
+\item[Fixed depth] $d_t=d$ for every turn, $d\in\{1,2,3,4\}$.
+\item[Exit gate] Ouro's learned gate: $d_{\max}=4$, and at every generated token the output of the first loop $k$ with $\sum_{i\le k}p_i\ge\tau$ is used, where $p_i=\sigma(g_i)\prod_{j<i}(1-\sigma(g_j))$ is the exit distribution from gate logits $g_i$ ($p_4$ takes the remaining mass). $\tau\in\{0.3,0.5,0.7,0.9\}$. Realized loops are recorded per row with a batch-aware hook (R5).
+\item[Uncertainty rule] $d_t=1+\#\{k:\ H(q_t)>c_k\}$ with three cutpoints $c_1\le c_2\le c_3$ on the loop-1 next-token entropy $H$. Cutpoints are quantiles on the val tune states that give a two-level depth mix with mean depth $m\in\{1.5,2,2.5,3,3.5\}$ (R9).
+\item[Supervised MLP] The controller network trained with cross-entropy to predict the oracle depth of val fit states ($none\to4$, or $none$ dropped), early-stopped on the fit-es states.
+\item[RL controller] The controller trained by REINFORCE (\S\ref{sec:rl}).
+\item[Oracle] Not deployable. Online: at every turn generate at $d=1..4$, keep the smallest depth whose action the strict checker accepts (else $d=4$). Its search cost is reported separately. Offline (state level): the oracle depth of the labels.
+\end{description}
+
+\subsection{Loop-1 reuse}\label{sec:reuse}
+\fig{svg_controller_turn}{One turn with the depth controller. Loop 1 runs once; its states are both the controller's input and the input of loop 2. Loops $2..d$ fill their own cache slots, then generation continues at depth $d$.}{fig:turn}
+Because Ouro's loops run in sequence and the post-norm output of loop 1 is the input of loop 2, the controller's feature pass can be the first loop of the turn's computation (Figure~\ref{fig:turn}). For a batch of contexts (left-padded with \code{generate}'s own position ids):
+\begin{enumerate}
+\item Run loop 1 over tokens $1..T{-}1$ (\code{total\_ut\_steps}$=1$, fresh cache) and capture the attention masks, positions and rotary embeddings the model builds. This fills cache slots $0..23$ and gives $h^{(1)}$.
+\item Pool $h^{(1)}$, call the controller, and get $d$ per row.
+\item For each depth group, copy those rows of the cache and run loops $k=2..d$ with Ouro's own layers (\code{current\_ut}$=k{-}1$) and final norm, filling slots $24(k{-}1)..24k{-}1$.
+\item Call \code{generate} at depth $d$ with that cache: HF processes only token $T$, then decodes.
+\end{enumerate}
+Every prompt token then passes exactly $d$ loops, as with plain generation at depth $d$. Unit tests on a tiny Ouro (Appendix~\ref{app:tests}) check identical tokens to plain batched generation at every depth (including mixed depths in one batch), first-step logits within $10^{-4}$ of a full forward, and pooled features equal to the separate pass. Without reuse, the extra loop costs about one depth-1 pass over the prompt: 20\% of an episode's FLOPs in a GPU check, enough to cancel the controller's savings (R14).
+
+\subsection{RL objective and update}\label{sec:rl}
+\fig{svg_training_step}{One controller training step.}{fig:trainstep}
+For each step, $B=16$ boards are drawn and each is played $G=8$ times by the frozen backbone with \emph{greedy} decoding (R3). Within a group, episodes differ only in the depths sampled from $\pi_\phi$. The episode reward is
+\begin{equation}
+R(\tau)=R_{\text{task}}(\tau)-\lambda\,\Cc(\tau),\qquad
+R_{\text{task}}=\mathbb{1}[\text{solved}]+0.1\,\Delta_{\text{on}}-0.1\,\Delta_{\text{off}}-0.01\,n_{\text{valid}}-0.1\,n_{\text{invalid}},
+\end{equation}
+the RQ2 Sokoban reward ($\Delta_{\text{on/off}}$: boxes pushed onto/off targets).
+
+\paragraph{Episode credit (GRPO-style~\cite{deepseekmath}).} For episode $j$ of group $g$,
+\begin{equation}
+A_j=\frac{R_j-\mu_g}{\sigma_g+\epsilon},\qquad
+\mathcal{L}(\phi)=-\frac{1}{|\mathcal{K}|}\sum_{j\in\mathcal{K}}A_j\sum_{t}\log\pi_\phi(d_{j,t}\mid x_{j,t})\;-\;\eta_k\,\overline{H}\big(\pi_\phi(\cdot\mid x)\big),
+\end{equation}
+where $\mu_g,\sigma_g$ are the mean and (unbiased) standard deviation of the group's rewards, $\mathcal{K}$ the episodes of groups with non-zero variance, $\overline H$ the mean policy entropy over all turns, and $\eta_k=0.01\max(0,1-k/K)$. The log-probabilities are recomputed with gradient from the controller inputs stored at rollout time. One Adam step (lr $10^{-4}$, gradient clip 1.0) per training step.
+
+\paragraph{Per-turn credit (R17, R18).} With per-turn rewards $r_{j,t}$ (the same reward split by turn) and per-turn cost $c_{j,t}=\lambda\,d_{j,t}n_{j,t}/(4\sum_s n_{j,s})$, the return-to-go is $G_{j,t}=\sum_{s\ge t}(r_{j,s}-c_{j,s})$ (so $G_{j,1}=R_j$). The advantage compares the episodes of the group that reached turn $t$:
+\begin{equation}
+A_{j,t}=\frac{G_{j,t}-\mu_{g,t}}{s+\epsilon},\qquad s=\begin{cases}\sigma_{g,t}&\text{turn scale (R17)}\\ \sigma_g(G_{\cdot,1})&\text{episode scale (R18)}\end{cases},
+\end{equation}
+and the loss is $-\overline{A_{j,t}\log\pi_\phi(d_{j,t}\mid x_{j,t})}$ over credited turns, with the same entropy term.
+
+\paragraph{Checkpoint selection.} Every 10 steps the controller is validated on 96 val tune boards (argmax and sampled). For runs from the second chain on, the checkpoint with the highest $\text{success}-\lambda\Cc$ (argmax, steps $\ge1$) is kept as \code{best.pt} and is the one evaluated on test.
+
+\subsection{Evaluation}\label{sec:eval}
+\textbf{Episode level.} Each policy plays the 900 test boards once, with a greedy backbone and batched generation (the same code path for every policy, R5). Metrics: success with 95\% bootstrap CIs over boards; mean $\Cc$ and FLOPs per episode; depth by turn type and turn index. Paired comparisons on the same boards use exact two-sided McNemar tests. \emph{Matched compute}: a policy's success is compared with the fixed-depth curve linearly interpolated at the same $\Cc$ (or FLOPs). \emph{Frontier}: the upper envelope of a set of points; we report its success at $\Cc\in\{0.5,0.625,0.75\}$, its area over $[0.25,1]$ normalised by the width, and the least $\Cc$ at which it reaches $d=4$'s success.
+
+\textbf{State level.} On the 7,805 labelled Sokoban test states, a policy's depth for each state determines its correctness, generated tokens and FLOPs from RQ1's per-state records (one greedy answer per state and depth, sequential; the same answers as labels v1, checked with 0 disagreements). Metrics: per-turn accuracy, token-weighted $\Cc$, Spearman $\rho$ between chosen and oracle depth on solvable states, over- and under-thinking rates (chosen $>$ / $<$ oracle), depth by turn type.
+
+\textbf{Turn types} (common setup \S5): \emph{planning} (first turn, or the first move after a box reaches a target), \emph{dependency} (an optimal move is a push), \emph{routine} (walking), \emph{recovery} (after an invalid or non-optimal move).

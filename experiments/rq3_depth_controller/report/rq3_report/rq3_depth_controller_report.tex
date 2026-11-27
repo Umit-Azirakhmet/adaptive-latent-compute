@@ -1,0 +1,45 @@
+% Numbers, tables and figures come from analysis/rq3_report/make_all.py; do not edit them by hand.
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb,graphicx,booktabs,xcolor,caption}
+\usepackage[colorlinks=true,citecolor=blue,linkcolor=blue,urlcolor=blue]{hyperref}
+\usepackage{enumitem,float,tabularx,fancyvrb}
+\usepackage[section]{placeins}
+\setcounter{tocdepth}{2}
+\renewcommand{\topfraction}{.92}\renewcommand{\bottomfraction}{.85}\renewcommand{\textfraction}{.05}\renewcommand{\floatpagefraction}{.75}\setcounter{topnumber}{4}\setcounter{totalnumber}{6}
+\setlist{nosep,leftmargin=*}
+\captionsetup{font=small,labelfont=bf}
+\input{numbers}
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\Cc}{C_{\mathrm{compute}}}
+\newsavebox{\tabbox}
+\newcommand{\fittab}[1]{\sbox{\tabbox}{\small\input{tables/#1}}\ifdim\wd\tabbox>\textwidth\resizebox{\textwidth}{!}{\usebox{\tabbox}}\else\usebox{\tabbox}\fi}
+\newcommand{\fig}[4][1]{\begin{figure}[!htb]\centering\includegraphics[width=#1\textwidth]{figures/#2}\caption{#3}\label{#4}\end{figure}}
+\newcommand{\filmfig}[3]{\begin{figure}[H]\centering\includegraphics[width=\textwidth]{figures/#1}\caption{#2}\label{#3}\end{figure}}
+\newcommand{\widetab}[3]{\begin{table}[!htb]\centering\caption{#2}\label{#3}\fittab{#1}\end{table}}
+\let\oldsubsection\subsection
+\renewcommand{\subsection}{\FloatBarrier\oldsubsection}
+\title{RQ3: Learning When to Think on Sokoban\\[2pt]\large A per-turn recurrent-depth controller for a looped language model: method, results, and limitations}
+\author{}
+\date{27 November 2026}
+\sloppy
+\begin{document}
+\maketitle
+\input{sections/summary}
+{\small\tableofcontents}
+\input{sections/question}
+\input{sections/setup}
+\input{sections/method}
+\input{sections/results}
+\input{sections/training}
+\input{sections/allocation}
+\input{sections/qualitative}
+\input{sections/verdict}
+\input{sections/limitations}
+\appendix
+\input{sections/implementation}
+\input{sections/appendix}
+\input{sections/bib}
+\end{document}

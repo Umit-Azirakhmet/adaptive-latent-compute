@@ -1,0 +1,34 @@
+\section{Results}\label{sec:results}
+\subsection{Episode level: success versus compute}
+\fig{pareto_sokoban}{Success on the 900 test boards versus mean $\Cc$ (left) and FLOPs per episode (right). The line joins fixed depths 1--4. Filled markers: greedy/argmax policies; hollow: sampled depths. Bars: 95\% bootstrap CIs. The oracle searches over all four depths every turn; its search FLOPs (\oracleSearchF{} TFLOPs per episode) are not included on the right.}{fig:pareto}
+\widetab{main_episodes}{All policies on the 900 Sokoban test boards (greedy backbone, one evaluation). RL checkpoints: the step is the training step of the evaluated checkpoint.}{tab:main}
+
+Figure~\ref{fig:pareto} and Table~\ref{tab:main} give the main result.
+\begin{itemize}
+\item \textbf{Fixed depth} rises from \fixOneSucc\% ($d=1$) and \fixTwoSucc\% ($d=2$) to \fixThreeSucc\% ($d=3$) and \fixFourSucc\% ($d=4$): almost all of the gain is between $d=2$ and $d=3$.
+\item \textbf{The exit gate} matches $d=4$ at every threshold (\gateThreeSucc\% at $\Cc=\gateThreeC$ for $\tau=0.3$), but its FLOPs equal $d=4$'s (\gateThreeF{} TFLOPs), because the HF implementation runs every loop.
+\item \textbf{Learned controllers} sit above the fixed-depth line in the middle of the compute range, both in $\Cc$ and in FLOPs. RL $\lambda=0.2$: \mainSucc\% at $\Cc=\mainC$ (fixed at the same $\Cc$: \mainFixedAtC\%). RL $\lambda=0.3$ seed 0: \altSucc\% at $\Cc=\altC$ (fixed: \altFixedAtC\%). Supervised: \succSupFour\% at \cSupFour{} and \succSupDrop\% at \cSupDrop.
+\item \textbf{Sampled depths are worse than argmax} at the same compute, for every RL checkpoint.
+\item \textbf{Checkpoints that settled on always-$d=3$} (RL $\lambda=0.1$ step 30, $\lambda=0.3$ seed 1, per-turn credit with episode scale) reproduce fixed $d=3$ within one point, as they should.
+\end{itemize}
+
+\widetab{matched}{Matched compute and paired tests. ``Fixed at $C$'' / ``at FLOPs'': the fixed-depth line interpolated at the policy's $\Cc$ / FLOPs. Won/lost: boards solved by the policy and not by fixed $d=3$ (or $d=4$), and the reverse; $p$: exact McNemar.}{tab:matched}
+\widetab{frontier}{The frontier of each set of deployable policies (argmax), from the points in Table~\ref{tab:main}. ``$C$ to reach d4'': the least $\Cc$ at which the frontier reaches fixed $d=4$'s success (\fixFourSucc\%).}{tab:frontier}
+
+\paragraph{Matched compute (Tables~\ref{tab:matched}, \ref{tab:frontier}).} Adding the learned controllers to fixed depth raises the frontier's success at $\Cc=0.5$ from \frontierFixedAtHalf\% to \frontierLearnedAtHalf\% and at $\Cc=0.625$ from \frontierFixedAtSix\% to \frontierLearnedAtSix\%, and its normalised area from \frontierFixedArea{} to \frontierLearnedArea. The learned controllers never reach $d=4$'s success, so they give no saving at matched success. The exit gate does (\gateReachFourSave\% less $\Cc$ at $\tau=0.5$), but in $\Cc$ only.
+
+\paragraph{By difficulty (Figure~\ref{fig:bydiff}, Table~\ref{tab:diff}).} The learned controllers keep most of $d=3$'s easy-board success and lose more on medium and hard boards, where they also spend less depth (\S\ref{sec:allocation}). Training never saw hard boards; the controllers do not raise depth on them (\S\ref{sec:generalisation}).
+\fig{pareto_by_difficulty}{Success versus $\Cc$ per difficulty (300 boards each). Markers as in Figure~\ref{fig:pareto}.}{fig:bydiff}
+\widetab{by_difficulty}{Success (\%) and mean $\Cc$ per difficulty, greedy/argmax policies.}{tab:diff}
+
+\subsection{State level: per-turn accuracy on the labelled test states}
+\fig[.62]{state_level_sokoban}{Per-turn accuracy versus $\Cc$ on the 7,805 labelled Sokoban test states (RQ1 reference-path and perturbed states).}{fig:state}
+\widetab{state_level}{State-level results on the 7,805 labelled Sokoban test states. $\rho$: Spearman correlation between chosen and oracle depth on solvable states; over/under: chosen depth above/below the oracle depth on solvable states; last column: mean chosen depth on planning / dependency / routine / recovery states.}{tab:state}
+
+The state level gives a different picture from the episode level (Figure~\ref{fig:state}, Table~\ref{tab:state}):
+\begin{itemize}
+\item \textbf{The supervised MLP tracks state difficulty} ($\rho=\rhoSupFour$ and \rhoSupDrop) and is above the fixed line: \stAccSupFour\% at $\Cc=\stCSupFour$.
+\item \textbf{The RL controllers do not} ($\rho=\rhoMain$ for $\lambda=0.2$, \rhoAlt{} for $\lambda=0.3$ seed 0), and their per-turn accuracy is \emph{below} the fixed-depth line (\stAccMain\% at $\Cc=\stCMain$). Yet at the episode level RL is above the line and on par with supervised. The two views weight turns differently: every labelled state counts once at the state level, while in an episode the first turns, and whether the board stays solvable, decide the outcome. The RL controller spends depth on exactly those turns (\S\ref{sec:allocation}).
+\item \textbf{The uncertainty rule has no signal} ($|\rho|\le\rhoUncMax$): its accuracy follows a random mix of depths. The loop-1 next-token distribution is close to uniform (entropy about 10 nats against a maximum of 10.8).
+\item \textbf{The gate} reaches $d=4$'s accuracy (\stAccGateThree\% at $\Cc=\stCGateThree$) at $d=4$'s FLOPs. The label oracle reaches \stAccOracle\% (choosing among four greedy answers per state).
+\end{itemize}

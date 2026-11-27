@@ -1,0 +1,16 @@
+\begin{abstract}
+\noindent
+\textbf{Question.} Can a small controller, trained with reinforcement learning on \emph{task reward minus compute cost}, choose the recurrent depth $d\in\{1,2,3,4\}$ of a looped language model (Ouro-1.4B) turn by turn so that it beats fixed depth, Ouro's exit gate and an uncertainty rule on the success-versus-compute trade-off (H3)?
+
+\textbf{What we built.} A 0.53M-parameter MLP reads the mean loop-1 hidden state of the current observation and picks the depth of the turn. The loop-1 pass is \emph{reused} as the first loop of the chosen depth, so the controller adds no FLOPs. It is trained with group-relative REINFORCE~\cite{reinforce} on $R=R_{\text{task}}-\lambda\,\Cc$ with the backbone frozen and greedy. Every depth policy (fixed, gate, uncertainty, supervised MLP, RL, oracle) runs through one harness, on the same \testStates{} labelled test states and on 900 Sokoban test boards.
+
+\textbf{Main results (Sokoban, 900 test boards, greedy, one seed).}
+\begin{itemize}
+\item The best RL controller ($\lambda=0.2$, step 10) solves \mainSucc\% [\mainLo, \mainHi] of boards at $\Cc=\mainC$ and \mainF{} TFLOPs per episode. The straight line between fixed $d=2$ and $d=3$ gives \mainFixedAtC\% at the same $\Cc$ (+\mainGain{} points). Against fixed $d=3$ (\fixThreeSucc\%, \fixThreeF{} TFLOPs) it is not significantly worse (\mainVsThreeWon{} boards won, \mainVsThreeLost{} lost, McNemar $p=\mainVsThreeP$) and uses \mainFlopsSaveVsThree\% fewer FLOPs.
+\item A cheaper controller ($\lambda=0.3$, seed 0, step 30) solves \altSucc\% at $\Cc=\altC$ and \altF{} TFLOPs, where fixed depth gives \altFixedAtC\%: \altSuccShareOfThree\% of $d=3$'s success for \altFlopsShareOfThree\% of its FLOPs. \textbf{This point did not reproduce with a second seed.}
+\item A supervised MLP trained on val oracle labels lands in the same region (\succSupFour\% at $\Cc=\cSupFour$; \succSupDrop\% at $\Cc=\cSupDrop$). RL and supervised are statistically indistinguishable (\mainVsSupWon{}/\mainVsSupLost{} boards, $p=\mainVsSupP$).
+\item \textbf{H3 as stated is not met.} No learned controller reaches fixed $d=4$'s success (\fixFourSucc\%) at 25--30\% less compute. The exit gate at threshold 0.5 does reach it at $\Cc=\gateFiveC$ (\gateReachFourSave\% less $\Cc$), but it executes all four loops, so it saves no FLOPs (\gateFiveF{} TFLOPs, like $d=4$).
+\item \textbf{RL training is unstable.} All six 50-step runs, under three credit-assignment rules and two seeds, go $d{=}4\to$ always-$d{=}3\to$ cheap depths and collapse (validation success at step 50: 1--5\%). Useful controllers exist only as early or mid-training checkpoints selected on 96 validation boards.
+\item \textbf{Where the controller spends depth.} It allocates depth by \emph{position and turn type}, not by state difficulty. The $\lambda=0.2$ controller uses $d=\ttMainPlanning$ on planning turns and $d=\ttMainRecovery$ on recovery turns, but its depth barely correlates with the per-state oracle depth (Spearman $\rho=\rhoMain$, against \rhoSupFour--\rhoSupDrop{} for the supervised MLP).
+\end{itemize}
+\end{abstract}

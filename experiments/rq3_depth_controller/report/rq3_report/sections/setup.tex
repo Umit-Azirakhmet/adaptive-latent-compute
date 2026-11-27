@@ -1,0 +1,24 @@
+\section{Setup}\label{sec:setup}
+\subsection{Backbone and depth}
+Ouro-1.4B~\cite{ouro} applies one shared block of 24 decoder layers (hidden size 2048) up to four times. The output of loop $k$ goes through the final RMSNorm and becomes the input of loop $k+1$; the LM head reads the normed state of the last loop. We use \code{ouro\_sft} (Ouro-1.4B + the common SFT LoRA~\cite{lora}, merged), frozen and in bf16, for every policy. Depth $d$ is set per call (\code{total\_ut\_steps}$=d$, exit threshold 1.0). The KV cache holds one slot per (loop, layer), at index $\text{loop}\cdot 24+\text{layer}$.
+
+\subsection{Environment}
+Sokoban from RAGEN~\cite{ragen} through the project's wrapper (common setup \S3.1). Easy: $6{\times}6$, 1 box, at most 10 turns; medium: $7{\times}7$, 2 boxes, 15 turns; hard: $8{\times}8$, 2 boxes, 20 turns. The observation is a text grid with a legend. The model answers one move per turn inside \code{<answer>}\ldots\code{</answer>}: the prefill is \code{<answer>}, generation stops at \code{</answer>}, at most 16 new tokens (prompt in Appendix~\ref{app:prompt}; board legend in Figure~\ref{fig:board}). Success is the environment's own \code{success} flag. The strict per-turn checker calls a move correct if it lies on some shortest solution (exact BFS solver).
+\fig[.95]{svg_board_explained}{The task and the depth colour code used in every episode figure. Left: the text the model reads; middle: the same board drawn; right: tile legend and depth colours.}{fig:board}
+
+\subsection{Data and splits}
+\begin{itemize}
+\item \textbf{Test states} (evaluation only): RQ1's Eval~B states, \testStates{} unique states (7,805 Sokoban), with labels v1: for each state, the greedy answer at $d=1..4$ judged by the strict checker, and the oracle depth (the smallest correct $d$, or \emph{none}). The state file was checked to match the labels exactly (0 missing, 0 extra; manifest with sha256 in \code{results/label\_states\_manifest.json}).
+\item \textbf{Validation labels} (training data for the supervised MLP): the same builder on the val split, Sokoban scored batched at $d=1..4$. \valStates{} Sokoban states after excluding \valExcluded{} states byte-identical to test states (RAGEN generates some identical easy boards under val and test seeds; R11). Val instances are split by hash: fit (\valFit{} states), early-stop (\valEs), tune (\valTune).
+\item \textbf{Test boards} (episode level): the first 300 test seeds per difficulty, 900 boards, the same boards as RQ1 Eval~A.
+\item \textbf{Training boards} (RL): Sokoban train seeds, drawn by a curriculum (easy for 30\% of steps, then easy/medium 50/50; hard is never trained).
+\item \textbf{In-training validation}: 32 val \emph{tune} boards per difficulty (96 boards), argmax and sampled depths.
+\end{itemize}
+
+\subsection{Compute accounting}\label{sec:compute}
+For an episode with turns $t=1..T$, chosen depths $d_t$, generated tokens $n_t$ and prompt tokens $p_t$:
+\begin{align}
+\Cc &= \frac{\sum_t d_t\,n_t}{4\sum_t n_t}\in[0.25,1], \label{eq:ccompute}\\
+\text{FLOPs} &= \sum_t \Big[2\,P_{\text{block}}\,d^{\text{exec}}_t\,(p_t+n_t) + 2\,P_{\text{head}}\,n_t\Big] + \text{FLOPs}_{\text{ctrl}}, \label{eq:flops}
+\end{align}
+with $P_{\text{block}}=1.233\times10^9$ (24 layers + final norm) and $P_{\text{head}}=1.007\times10^8$, read from the loaded weights. For the exit gate, $\Cc$ uses the \emph{realized} exit loop of each token, while $d^{\text{exec}}=4$, because the HF implementation runs all four loops and only selects the output. Without loop-1 reuse, a feature-reading controller would add $\text{FLOPs}_{\text{ctrl}}=\sum_t 2P_{\text{block}}\,p_t$ (one extra loop over every prompt). With reuse (\S\ref{sec:reuse}), $\text{FLOPs}_{\text{ctrl}}=0$. $\Cc$ is the proposal's metric; FLOPs are reported next to it because the prompt (re-encoded every turn) dominates the FLOPs of a multi-turn episode.

@@ -1,0 +1,24 @@
+[system]
+You're a helpful assistant. You are solving the Sokoban puzzle.
+You are the player and you need to push all boxes to targets.
+When you are right next to a box, you can push it by moving in the same direction.
+You cannot push a box through a wall, and you cannot pull a box.
+Grid legend: #=wall, _=empty, O=target, X=box, √=box on target, P=player, S=player on target.
+Find P (player), X (box), and O (target). Choose the move that pushes X onto O (or moves P beside X first).
+Valid action tokens (exactly these spellings): Up, Down, Left, Right.
+Format: put ONE action inside <answer>...</answer> (or two joined by ||).
+Format demos only (NOT solutions): <answer>Up</answer> <answer>Down</answer> <answer>Left</answer> <answer>Right</answer>.
+Read the CURRENT grid and pick the correct direction. No explanations.
+
+Respond with EXACTLY this format and no other text: <answer> [your answer] </answer>
+[user]
+Current state:
+######
+#_P__#
+#_X_O#
+###_##
+######
+######
+Legend: # wall | _ empty | O target | X box | √ box-on-target | P player | S player-on-target
+Actions left this episode: 10.
+[assistant] <answer>

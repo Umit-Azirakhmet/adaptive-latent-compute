@@ -1,0 +1,19 @@
+\begin{tabular}{ll}
+\toprule
+Setting & Value \\
+\midrule
+Backbone & ouro\_sft (Ouro-1.4B + SFT LoRA), frozen, bf16 \\
+Depths & $d\in\{1,2,3,4\}$ (exit gate off) \\
+Controller & LayerNorm(2048) $\oplus$ budget (1) $\oplus$ role emb. (16) $\to$ 256 $\to$ 4; 0.53M params \\
+Tasks per step $B$ / group $G$ & 16 / 8 (128 episodes) \\
+Steps & 50 \\
+Optimiser & Adam, lr 0.0001, grad clip 1 \\
+Entropy bonus $\eta$ & 0.01 $\to$ 0 linearly \\
+Backbone decoding & greedy (depth choices are the only randomness) \\
+Curriculum & easy for 30\% of steps, then easy/medium 50/50; hard never trained \\
+Validation & every 10 steps, 32 val tune boards per difficulty, argmax + sampled \\
+Checkpoint selection & max of val success $-\lambda\cdot C$ (argmax), steps $\geq$ 1 \\
+Generation batch & 64 rows, 16384 padded tokens \\
+Loop-1 reuse & on (controller adds no FLOPs) \\
+\bottomrule
+\end{tabular}

@@ -1,0 +1,13 @@
+\section{Limitations}\label{sec:limits}
+\begin{enumerate}
+\item \textbf{One seed, validation-selected checkpoints.} Each RL point is one training run. Its checkpoint was chosen on 96 validation boards (the test boards played no part). The $\lambda=0.3$ seed-0 step-30 checkpoint was picked by inspecting the validation log, not by the later selection rule, and a second seed did not reproduce it.
+\item \textbf{Training instability.} All runs collapse within 50 steps, and the spec's stabilisers (warm start, $\lambda$ curriculum, lower learning rate) were not tried. 50 steps instead of the spec's 100--150, and a $\lambda$ grid of $\{0.1, 0.2, 0.3\}$ (plus the $\lambda=0$ pilot) instead of five values.
+\item \textbf{Sokoban only, one backbone.} NESTful was dropped for time; \code{ouro\_sft} was used instead of an RL-trained backbone, which may need different depths.
+\item \textbf{State versus episode level.} The two harnesses disagree on RL ($\rho$ near 0 and below-line accuracy at the state level; above the line at the episode level). The state set (RQ1 reference paths plus perturbations) weights turns differently from real play.
+\item \textbf{Decoding paths.} Test labels v1 and the state-level records are sequential (RQ1); episode evaluation and validation labels are batched. bf16 near-ties differ slightly between the two (RQ2.2 D9); comparisons are always made within one path.
+\item \textbf{Generation batch size changed once} (32,768 $\to$ 16,384 tokens, memory only, R13): the $\lambda=0$ pilot used the old value. It changes how rows are grouped, which can flip bf16 near-ties.
+\item \textbf{Compute metrics.} $\Cc$ counts generated tokens only (4 per Sokoban turn), while FLOPs are dominated by re-encoding the prompt every turn. Both are reported. The exit gate's FLOPs reflect the HF implementation, which runs every loop; a truly early-exiting implementation would change the gate's FLOPs, not its $\Cc$.
+\item \textbf{Oracle.} The online oracle searches four greedy answers with a perfect checker each turn. It is an upper bound on depth selection mixed with best-of-four, so the gap to it is not all ``learnable''.
+\item \textbf{Budget input unused.} Single-agent RQ3 feeds a constant budget; the input is reserved for RQ4.
+\item \textbf{Uncertainty baseline.} The loop-1 next-token distribution of this backbone is nearly flat, so the rule is weak by construction; a stronger uncertainty signal (e.g.\ last-loop entropy at a cheap depth) was not tested.
+\end{enumerate}

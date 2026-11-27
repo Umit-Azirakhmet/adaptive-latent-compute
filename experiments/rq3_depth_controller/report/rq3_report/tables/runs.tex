@@ -1,0 +1,14 @@
+\begin{tabular}{lrrrrrrrrr}
+\toprule
+Run & $\lambda$ & Seed & Steps & Train h & Val @0 & Best val by rule (step: succ. / $C$) & Val @end & End share d1 & Tested \\
+\midrule
+pilot, $\lambda$=0, 10 steps & 0 & 0 & 10 & 0.4 & 40.6 / 1.00 & 5: 40.6 / 1.00 & 40.6 / 1.00 & 0.00 & -- \\
+pilot, $\lambda$=0.1, 10 steps & 0.1 & 0 & 10 & 0.8 & 38.5 / 1.00 & 5: 38.5 / 1.00 & 38.5 / 1.00 & 0.08 & -- \\
+episode credit, $\lambda$=0.1 & 0.1 & 0 & 50 & 2.1 & 38.5 / 1.00 & 10: 32.3 / 0.75 & 5.2 / 0.31 & 0.69 & 30$^\dagger$ \\
+episode credit, $\lambda$=0.3 & 0.3 & 0 & 50 & 2.1 & 38.5 / 1.00 & 10: 32.3 / 0.75 & 4.2 / 0.30 & 0.68 & 30$^\dagger$ \\
+per-turn credit (turn scale), $\lambda$=0.3 & 0.3 & 0 & 50 & 1.7 & 38.5 / 1.00 & 30: 5.2 / 0.33 & 1.0 / 0.27 & 0.92 & best \\
+per-turn credit (episode scale), $\lambda$=0.3 & 0.3 & 0 & 50 & 2.1 & 38.5 / 1.00 & 20: 32.3 / 0.74 & 4.2 / 0.30 & 0.83 & best \\
+episode credit, $\lambda$=0.3, seed 1 & 0.3 & 1 & 50 & 2.0 & 0.0 / 0.26 & 20: 32.3 / 0.75 & 1.0 / 0.27 & 0.82 & best \\
+episode credit, $\lambda$=0.2 & 0.2 & 0 & 50 & 3.5 & 38.5 / 1.00 & 10: 29.2 / 0.69 & 1.0 / 0.27 & 0.62 & best \\
+\bottomrule
+\end{tabular}

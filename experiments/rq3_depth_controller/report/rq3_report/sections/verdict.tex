@@ -1,0 +1,17 @@
+\section{Verdict on H3}\label{sec:verdict}
+\begin{tabular}{p{.43\textwidth}p{.5\textwidth}}
+\toprule
+Part of H3 & Result (Sokoban, one seed) \\
+\midrule
+Better trade-off than fixed depth at matched compute & \textbf{Partly yes.} Learned controllers are above the fixed-depth line between $\Cc\approx0.5$ and $0.7$ (+\mainGain{} and +\altGain{} points at their $\Cc$; also in FLOPs), but not at matched \emph{success} with $d=4$. \\
+Better than the exit gate & \textbf{In FLOPs yes, in $\Cc$ no.} The gate matches $d=4$ at $\Cc=\gateThreeC$, which no controller does, but it costs $d=4$'s FLOPs. \\
+Better than an uncertainty rule & \textbf{Yes}, but trivially: the loop-1 entropy carries no signal here ($|\rho|\le\rhoUncMax$). \\
+25--30\% less compute than $d=4$ at equal success & \textbf{No} for learned controllers; the gate reaches \gateReachFourSave\% in $\Cc$ only. \\
+Chosen depths track oracle depths & \textbf{No for RL} ($\rho=\rhoMain$); yes for the supervised MLP ($\rho=\rhoSupFour$--\rhoSupDrop). \\
+RL beats supervised & \textbf{No difference} (\mainVsSupWon/\mainVsSupLost{} boards, $p=\mainVsSupP$). \\
+Robust training & \textbf{No.} Every run collapses; the best points are validation-selected checkpoints from single seeds, and one did not reproduce. \\
+\bottomrule
+\end{tabular}
+
+\medskip
+\noindent\textbf{Overall:} H3 is \emph{not supported as stated}. A per-turn depth controller can give a better success--compute trade-off than fixed depth in the middle of the compute range, and RL finds one, but it does so by allocating depth by turn position rather than by state difficulty, and REINFORCE as configured here does not hold the good policy.

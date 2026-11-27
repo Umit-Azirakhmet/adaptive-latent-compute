@@ -1,0 +1,20 @@
+\section{Where the controller spends depth}\label{sec:allocation}
+\subsection{By turn type and turn index}
+\fig{depth_by_turn_type}{Mean chosen depth by turn type on the 900 test episodes (greedy/argmax). Oracle: the depth chosen by the online checker search.}{fig:turntype}
+\fig[.62]{depth_by_turn_index}{Mean chosen depth by turn index on the test episodes.}{fig:turnidx}
+The $\lambda=0.2$ controller gives the most depth to \textbf{planning} turns (\ttMainPlanning), then dependency (\ttMainDependency) and routine (\ttMainRoutine) turns, and the least to \textbf{recovery} turns (\ttMainRecovery) (Figure~\ref{fig:turntype}). By position, it uses $d=\idxMainFirst$ on the first move of every episode and \idxMainLater{} on average on turns 5--9 (Figure~\ref{fig:turnidx}). The $\lambda=0.3$ seed-0 controller shows the same order more strongly (planning \ttAltPlanning, recovery \ttAltRecovery).
+
+\textbf{Planning first: as predicted. Recovery last: not as predicted.} The spec expected more depth on the non-routine types, recovery included. The online oracle (smallest depth that gives a correct move) needs the \emph{most} depth on recovery turns (\ttOracleRecovery), the opposite of what the controllers do. Recovery turns come after a mistake, mostly late in long, failing episodes; a controller that learned ``early turns matter'' gives them little.
+
+\subsection{Against the oracle depth of each state}
+\fig{chosen_vs_oracle}{Chosen depth (rows) against oracle depth (columns) on the 7,805 labelled test states; each column sums to 100\%.}{fig:confusion}
+On the labelled states (Figure~\ref{fig:confusion}), the RL controllers choose nearly the same depth whatever the oracle depth ($\rho=\rhoMain$ and \rhoAlt), while the supervised MLP moves with it ($\rho=\rhoSupFour$). The RL controller's input is the same pooled loop-1 state as the supervised MLP's, so the information is there; the RL signal (one reward per episode, or a noisy return-to-go) is too weak to learn a per-state mapping in 10--30 steps, and the depth-by-position rule is what it found first.
+
+\subsection{Brain alignment: effort versus difficulty and payoff}\label{sec:generalisation}
+\fig{brain_alignment}{(a) Mean chosen depth by the oracle depth of the state, from trivial (correct at $d=1$) through states that need $d=2,3,4$ to hopeless states (no depth correct). (b) Mean chosen depth by board difficulty in the test episodes. Hard boards were never seen in training.}{fig:brain}
+The expected-value-of-control view~\cite{evc} predicts more effort where success is achievable but hard, and less where it is trivial or hopeless. Figure~\ref{fig:brain}a tests this on the labelled states:
+\begin{itemize}
+\item \textbf{Supervised MLP:} closest to the prediction. Trivial states get \catSupFourTrivial, states that need $d=3$ or $4$ get \catSupFourHard{} (mean of the two), and hopeless states \catSupFourNone.
+\item \textbf{RL $\lambda=0.2$:} nearly flat (\catMainTrivial{} / \catMainHard{} / \catMainNone).
+\end{itemize}
+By board difficulty (Figure~\ref{fig:brain}b) both RL controllers use \emph{less} depth on harder boards (RL $\lambda=0.2$: easy \diffMainEasy, medium \diffMainMedium, hard \diffMainHard; $\lambda=0.3$: \diffAltEasy, \diffAltMedium, \diffAltHard). Harder boards produce longer, failing episodes whose late turns get cheap depths. \textbf{Generalisation as the spec defines it (raise depth on unseen hard boards) is not observed.} The behaviour looks like ``less effort when it is going badly'', the hopeless side of the expected-value-of-control picture, but this is an interpretation of the depth-by-position rule, not a tested claim.
