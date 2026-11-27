@@ -155,7 +155,9 @@ def train_progress(step: Any, out: Path) -> Dict[str, Any]:
     e = run_eta(run) if (run / "config.json").exists() else {"step": 0, "total": int(cfg["steps"]), "eta_s": None,
                                                               "final": False}
     if e.get("eta_s") is None:  # not started: use the last finished run's median step time
-        meds = [run_eta(r)["median_step_s"] for r in (out / "rl").glob("*") if (r / "ckpt" / "final.pt").exists()]
+        fin = sorted((r for r in (out / "rl").glob("*") if (r / "ckpt" / "final.pt").exists()),
+                     key=lambda r: (r / "ckpt" / "final.pt").stat().st_mtime)  # most recent finished run last
+        meds = [run_eta(r)["median_step_s"] for r in fin]
         meds = [m for m in meds if m]
         med = meds[-1] if meds else 180.0
         n_val = int(cfg["steps"]) // int(cfg.get("val_every", 10)) + 1
