@@ -1,0 +1,30 @@
+# RQ4 frugal learned allocation (Sokoban): RQ3 trainer, team episodes, shared budget B (results/budget.json).
+env: sokoban
+policy_model: ouro_sft
+lam: 0.2
+steps: 25                    # frugal (spec: ~100)
+tasks_per_step: 8            # frugal (spec: B = 16)
+group_size: 8                # 64 team episodes per step
+lr: 1.0e-4
+eta0: 0.01
+eta_decay_until: 1.0
+grad_clip: 1.0
+adv_eps: 1.0e-6
+seed: 0
+init: experiments/rq3_depth_controller/results/controllers/rq3_night_sokoban_lam0.2_ep_s0_best.pt
+copy_role_rows: true         # planner/executor/validator rows start as the RQ3 single-agent row (spec §6)
+team: {planner: true, validator: true, plan_every: 3, max_retries: 2}
+max_turns: null
+batch_size: 64
+max_batch_tokens: 16384
+val_every: 5
+val_at_start: true
+val_n_per_diff: 16           # 48 val tune boards
+val_modes: [argmax]
+save_every: 5
+keep_rollouts: true
+curriculum:
+  phases:
+    - {until: 0.3, mix: {easy: 1.0}}
+    - {until: 1.0, mix: {easy: 0.5, medium: 0.5}}
+val_difficulties: [easy, medium, hard]

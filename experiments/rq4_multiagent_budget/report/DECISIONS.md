@@ -29,3 +29,17 @@ few steps, a reduced test set.
 ## M3. Single agent and no-validator conditions run through the same team code
 - `TeamConfig.single_agent()`: no planner, no validator, role id 0; tested to reproduce the RQ3 single-agent rollout
   move for move.
+
+## M4. Feasibility probe: few-shot roles do not work on this backbone (2026-11-27, val states, no training)
+`scripts/probe_roles.py`, 300 val tune reference states (100 per difficulty); `results/probe_{validator,planner}.csv`.
+- **Validator at chance at every depth:** balanced accuracy 0.478 / 0.500 / 0.515 / 0.550 at d = 1..4. d = 1-2 approve
+  almost everything (good-move approval 0.907 / 1.000, bad-move rejection 0.050 / 0.000); d = 3-4 reject about
+  two-thirds of all moves (good-move approval 0.340 / 0.433, bad-move rejection 0.690 / 0.667; deadlocks 0.528 / 0.583).
+  APPROVE-REJECT log-probability margins are small (|Δ| ≤ 1.7 nats).
+- **Planner:** parse rate 0.000 / 0.170 / 1.000 / 1.000; mean plan length 0 / 0.18 / 1.19 / 1.75 (mostly one move);
+  first move optimal 0.000 / 0.047 / 0.397 / 0.660, against the executor's own single-move accuracy on the same states
+  0.200 / 0.380 / 0.710 / 0.763. At d ≤ 2 the planner writes free text ("Moves: 1. 2. 3.") or repeated moves.
+- **Implication:** by the decision rule set before the probe, learned allocation cannot rescue a validator that is at
+  chance; role SFT (`ouro_team`) would be needed for a team to help. The fixed conditions are still run to document
+  team vs single agent at matched compute (spec §8: "a valid negative finding, with validator precision as the
+  diagnosis").

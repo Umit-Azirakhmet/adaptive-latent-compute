@@ -112,8 +112,28 @@ def night_steps() -> List[Step]:
     return st
 
 
+def rq4_fixed_steps() -> List[Step]:
+    """RQ4 frugal (Sokoban): budget B, then fixed team / no-validator / single-agent conditions on 300 test boards."""
+    S4 = "experiments/rq4_multiagent_budget/scripts"
+    rq3 = f"{R}/controllers/rq3_night_sokoban_lam0.2_ep_s0_best.pt"
+    conds = ["single:d2", "single:d3", f"single:ctrl:{rq3}", "team:P2E2V2", "team:P3E1V3", "team:P4E1V2", "noval:P3E1"]
+    return [Step("rq4_budget", "L", [[PY, f"{S4}/eval_team.py", "budget", "--per-diff", "32"]]),
+            Step("rq4_fixed_conditions", "L", [[PY, f"{S4}/eval_team.py", "episodes", "--split", "test", "--per-diff", "100",
+                                                "--conditions", *conds]])]
+
+
+def rq4_learned_steps() -> List[Step]:
+    """RQ4 frugal learned allocation: one λ, 25 steps, then the best checkpoint on the same 300 test boards."""
+    S4 = "experiments/rq4_multiagent_budget/scripts"
+    best = "experiments/rq4_multiagent_budget/results/controllers/rq4_team_learned_lam0.2_s0_best.pt"
+    return [Step("rq4_train_learned", "L", [[PY, f"{S4}/train_team_controller.py", "--config",
+                                             "experiments/rq4_multiagent_budget/configs/team_learned_lam0.2.yaml"]]),
+            Step("rq4_eval_learned", "L", [[PY, f"{S4}/eval_team.py", "episodes", "--split", "test", "--per-diff", "100",
+                                            "--conditions", f"team:ctrl:{best}"]])]
+
+
 STEP_SETS = {"main": default_steps, "sweep_sokoban": lambda: sweep_steps("sokoban", ["0.1", "0.3"]),
-             "next": next_steps, "night": night_steps}
+             "next": next_steps, "night": night_steps, "rq4_fixed": rq4_fixed_steps, "rq4_learned": rq4_learned_steps}
 
 
 class Pipeline:

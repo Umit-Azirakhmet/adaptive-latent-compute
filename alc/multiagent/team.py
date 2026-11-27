@@ -236,11 +236,13 @@ class TeamRunner:
 
     # ------------------------------------------------------------------ episodes
     def run(self, pool: EnvPool, instances: Sequence[Tuple[Any, str]], *, group_ids: Optional[Sequence[str]] = None,
-            lam: float = 0.0) -> List[Episode]:
+            lam: float = 0.0, max_turns: Optional[int] = None) -> List[Episode]:
         envs = pool.get(len(instances))
         sts = [_EnvState() for _ in instances]
         for (seed, diff), env, st in zip(instances, envs, sts):
             env.reset(seed, diff)
+            if max_turns:
+                env.max_turns = min(env.max_turns, int(max_turns))
             st.budget_left = float(self.cfg.budget or 0.0)
         if not envs:
             return []
