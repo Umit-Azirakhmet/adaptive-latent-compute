@@ -124,3 +124,103 @@ def test_step_metrics():
     x = np.zeros((3, H), np.float32)
     m = step_metrics([_ep([1, 3], x, 1.0, True), _ep([4], x, 0.0)])
     assert m["success"] == 0.5 and m["frac_d1"] == pytest.approx(1 / 3) and m["depth_t0"] == 2.5 and m["depth_t1"] == 3
+
+
+# ------------------------------------------------------------------ per-turn credit (R17)
+from alc.controller.reinforce import reinforce_turn_loss, sokoban_turn_rewards, turn_rtg_advantages  # noqa: E402
+
+
+def _sok_ep(turns, success, gid="g", lam=0.0):
+    """turns: list of (depth, valid, boxes_before, boxes_after, n_tokens)."""
+    ts = []
+    for k, (d, valid, b0, b1, n) in enumerate(turns):
+        info = {"valid": valid, "boxes_on_target_before": b0, "boxes_on_target_after": b1,
+                "success": success and k == len(turns) - 1, "turn_type": "routine"}
+        ts.append(TurnSample(context=None, action_ids=[], action_text="", depth=d, info=info,
+                             meta={"x_pooled": np.full(H, float(k), np.float32), "generated_tokens": n,
+                                   "prompt_tokens": 10}))
+    e = Episode(instance_id="i", turns=ts, success=success, group_id=gid)
+    from alc.rl.rewards import SokobanReward
+
+    r, _ = SokobanReward()(e)
+    tot = sum(t[4] for t in turns)
+    c = sum(t[0] * t[4] for t in turns) / (4 * tot)
+    e.meta.update({"R_task": r, "C_compute": c, "flops_total": 1.0, "flops_ctrl": 0.0})
+    e.reward = r - lam * c
+    return e
+
+
+def test_turn_rewards_sum_and_rtg_g0_equals_episode_reward():
+    lam = 0.3
+    e = _sok_ep([(3, True, 0, 1, 4), (1, False, 1, 1, 4), (2, True, 1, 0, 4), (4, True, 0, 1, 4)], True, lam=lam)
+    assert sum(sokoban_turn_rewards(e)) == pytest.approx(e.meta["R_task"])
+    e2 = _sok_ep([(1, True, 0, 0, 4), (1, True, 0, 0, 4)], False, lam=lam)
+    adv, st = turn_rtg_advantages([e, e2], ["g", "g"], lam)
+    # G_0 of each episode = its reward; turn 0 is credited by the sign of the reward difference
+    assert adv[0][0] > 0 > adv[1][0]
+    assert len(adv[0]) == 4 and adv[0][2] == 0.0 and adv[0][3] == 0.0  # only one episode reached turns 2-3
+    assert st["turn_cells"] == 2
+
+
+def test_turn_rtg_rejects_mismatched_rewards():
+    e = _sok_ep([(2, True, 0, 0, 4)], False)
+    e.meta["R_task"] = 5.0
+    with pytest.raises(ValueError):
+        turn_rtg_advantages([e, e], ["g", "g"], 0.1)
+
+
+def test_turn_credit_keeps_depth_where_it_matters(tmp_path):
+    """Two turns; success iff turn-0 depth >= 3; turn-1 depth only costs compute. Per-turn credit must keep turn 0 deep
+    (episode-level credit lets d=1 leak into turn 0 over time: the sweep's collapse mode). Neither method reliably
+    cuts turn-1 depth within this budget (recorded in DECISIONS R17), so that is not asserted."""
+    lam = 0.3
+    rng = np.random.default_rng(0)
+
+    def collect(rule, instances, group_ids):
+        from alc.controller.baselines import TurnBatch
+        from alc.controller.features import Loop1Features
+
+        n = len(instances)
+        eps = []
+        for k in range(n):
+            ds = []
+            for t in range(2):
+                # turn features differ in pattern, not by a constant (LayerNorm removes constants)
+                x = (np.tile([1.0, -1.0], H // 2) * (1 if t == 0 else -1)).astype(np.float32)[None] + \
+                    rng.normal(0, 0.05, (1, H)).astype(np.float32)
+                b = TurnBatch(Loop1Features(x, np.zeros(1), np.zeros(1), np.zeros(1), np.zeros(1)), np.zeros(1),
+                              np.ones(1, np.float32), np.zeros(1, np.int64))
+                ds.append(int(rule.choose(b).depths[0]))
+            ok = ds[0] >= 3
+            e = _sok_ep([(ds[0], True, 0, 0, 4), (ds[1], True, 0, 1 if ok else 0, 4)], ok,
+                        None if group_ids is None else group_ids[k], lam=lam)
+            e.meta["difficulty"] = "easy"
+            eps.append(e)
+        return eps
+
+    cfg = {"lam": lam, "steps": 150, "tasks_per_step": 8, "group_size": 8, "lr": 3e-3, "eta0": 0.01,
+           "advantage": "turn_rtg", "val_every": 1000, "save_every": 1000, "val_at_start": False,
+           "keep_rollouts": False, "seed": 0}
+    tr = ControllerTrainer(cfg, collect, lambda s, n: [(0, "easy")] * n, tmp_path, hidden_size=H,
+                           log=lambda *a, **k: None)
+    tr.train()
+    x0 = torch.tensor(np.tile([1.0, -1.0], H // 2), dtype=torch.float32)
+    with torch.no_grad():
+        p = torch.softmax(tr.net(torch.stack([x0, -x0]), torch.ones(2), torch.zeros(2, dtype=torch.long)), -1)
+    assert float(p[0, 2:].sum()) > 0.95, p
+
+
+def test_best_checkpoint_skips_step0_and_tracks_score(tmp_path):
+    rng = np.random.default_rng(2)
+    collect = _bandit_collect(lambda d: (float(d >= 2), d >= 2), rng)
+    cfg = {"lam": 0.1, "steps": 4, "tasks_per_step": 2, "group_size": 4, "val_every": 2, "save_every": 2,
+           "keep_rollouts": False, "seed": 0, "val_modes": ["argmax"]}
+    tr = ControllerTrainer(cfg, collect, lambda s, n: [(0, "easy")] * n, tmp_path, hidden_size=H,
+                           val_instances=[(0, "easy")] * 4, log=lambda *a, **k: None)
+    tr.train()
+    rows = [json.loads(l) for l in (tmp_path / "val_log.jsonl").read_text().splitlines()]
+    assert "val/score" not in rows[0] and all("val/score" in r for r in rows[1:])
+    assert rows[1].get("val/new_best") and (tmp_path / "ckpt/best.pt").exists()
+    net, meta = load_controller(tmp_path / "ckpt/best.pt")
+    best_row = max(rows[1:], key=lambda r: r["val/score"])
+    assert meta["step"] == best_row["step"] or best_row["val/score"] == rows[1]["val/score"]

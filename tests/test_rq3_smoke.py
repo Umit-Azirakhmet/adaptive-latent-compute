@@ -48,7 +48,7 @@ def test_train_controller_tiny_then_eval(tmp_path, monkeypatch):
     assert ep.main(args) == 0
     root = tmp_path / "o/episodes_tiny_smoke/test_limit1"
     names = sorted(p.name for p in root.iterdir() if p.is_dir())
-    assert names == ["fixed_d2", "gate_0.5", "oracle", "rq3_pilot_sokoban_lam0.1_s0_tiny_argmax"]
+    assert names == ["final_argmax", "fixed_d2", "gate_0.5", "oracle"]
     for n in names:
         rows = [json.loads(l) for l in (root / n / "sokoban_easy.jsonl").read_text().splitlines()]
         assert len(rows) == 1 and (root / n / "sokoban_easy.DONE").exists()

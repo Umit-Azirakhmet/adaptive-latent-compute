@@ -78,7 +78,7 @@ def parse_policies(specs: List[str], *, level: str) -> List[Tuple[str, Dict[str,
             mode, _, beta = rest.partition(":")
             mode = mode or "argmax"
             net, meta = load_controller(Path(path))
-            nm = f"{meta.get('name', Path(path).stem)}_{mode}" + (f"_b{float(beta):g}" if beta else "")
+            nm = f"{Path(path).stem}_{mode}" + (f"_b{float(beta):g}" if beta else "")  # file stem: unique per checkpoint
             r = ControllerRule(net, mode=mode, name=nm, depth_penalty=float(beta or 0.0), seed=0)
             out.append((r.name, {"kind": "rule", "rule": r}))
         else:

@@ -135,6 +135,10 @@ def main(argv: Optional[List[str]] = None) -> int:
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(final, dest)
         print(f"copied {final} -> {dest}")
+        best = out / "ckpt" / "best.pt"
+        if best.exists():  # best validation score (argmax success − λ·C), steps ≥ 1
+            shutil.copy2(best, dest.with_name(f"{cfg['run_id']}_best.pt"))
+            print(f"copied {best} -> {dest.with_name(cfg['run_id'] + '_best.pt')}")
     print(f"done: {final}")
     return 0
 

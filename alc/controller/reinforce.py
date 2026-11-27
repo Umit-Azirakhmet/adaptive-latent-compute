@@ -47,6 +47,88 @@ def turn_inputs(episodes: Sequence[Episode]) -> Tuple[torch.Tensor, torch.Tensor
             torch.tensor(role, dtype=torch.long), torch.tensor(a, dtype=torch.long), torch.tensor(ep, dtype=torch.long))
 
 
+def sokoban_turn_rewards(ep: Episode, values: Optional[Dict[str, float]] = None) -> List[float]:
+    """Per-turn split of :class:`alc.rl.rewards.SokobanReward` (same values): move / invalid / box deltas on their
+    turn, +solved on the last turn. Sums to the episode's R_task (checked by :func:`turn_rtg_advantages`)."""
+    from alc.rl.rewards import SOKOBAN_DEFAULTS
+
+    v = {**SOKOBAN_DEFAULTS, **(values or {})}
+    out = []
+    for k, t in enumerate(ep.turns):
+        info = t.info
+        if not info.get("valid"):
+            r = v["invalid"]
+        else:
+            r = v["move"]
+            delta = int(info.get("boxes_on_target_after", 0)) - int(info.get("boxes_on_target_before", 0))
+            r += v["box_on_target"] * delta if delta > 0 else v["box_off_target"] * (-delta)
+        if k == len(ep.turns) - 1 and info.get("success"):
+            r += v["solved"]
+        out.append(float(r))
+    return out
+
+
+def turn_rtg_advantages(episodes: Sequence[Episode], group_ids: Sequence[str], lam: float, *, eps: float = 1e-6,
+                        turn_rewards=sokoban_turn_rewards) -> Tuple[List[List[float]], Dict[str, float]]:
+    """Per-turn credit (DECISIONS R17): G_t = Σ_{k≥t} (r_k − λ·c_k), with c_k = d_k·n_k / (4·Σ_j n_j) (so G_0 =
+    R_task − λ·C_compute = the episode reward). A_t = (G_t − mean) / (std + eps) over the group's episodes that reached
+    turn t; 0 when fewer than 2 reached it or their G_t are identical."""
+    G: List[List[float]] = []
+    for e in episodes:
+        r = turn_rewards(e)
+        if abs(sum(r) - float(e.meta.get("R_task", sum(r)))) > 1e-6:
+            raise ValueError(f"per-turn rewards sum to {sum(r)}, episode R_task is {e.meta.get('R_task')}")
+        n = [int(t.meta.get("generated_tokens", 0)) for t in e.turns]
+        tot = max(1, sum(n))
+        c = [lam * t.depth * nk / (4 * tot) for t, nk in zip(e.turns, n)]
+        g, acc = [], 0.0
+        for k in range(len(r) - 1, -1, -1):
+            acc += r[k] - c[k]
+            g.append(acc)
+        G.append(g[::-1])
+    adv = [[0.0] * len(g) for g in G]
+    groups: Dict[str, List[int]] = {}
+    for j, gid in enumerate(group_ids):
+        groups.setdefault(str(gid), []).append(j)
+    n_cells = n_zero = 0
+    for idx in groups.values():
+        T = max(len(G[j]) for j in idx)
+        for t in range(T):
+            js = [j for j in idx if len(G[j]) > t]
+            if len(js) < 2:
+                continue
+            n_cells += 1
+            v = np.array([G[j][t] for j in js])
+            if v.max() - v.min() <= 1e-9:
+                n_zero += 1
+                continue
+            mu, sd = v.mean(), v.std(ddof=1)
+            for j, x in zip(js, v):
+                adv[j][t] = float((x - mu) / (sd + eps))
+    return adv, {"turn_cells": float(n_cells), "turn_zero_var_frac": n_zero / n_cells if n_cells else 0.0,
+                 "turns_with_credit": float(sum(1 for a in adv for x in a if x != 0.0))}
+
+
+def reinforce_turn_loss(net: DepthPolicyNet, episodes: Sequence[Episode], turn_adv: Sequence[Sequence[float]],
+                        eta: float) -> Tuple[torch.Tensor, Dict[str, float]]:
+    """− mean over credited turns of A_t · log π(d_t | x_t) − η · mean entropy."""
+    dev = net.fc1.weight.device
+    pooled, budget, role, a, ep = (x.to(dev) for x in turn_inputs(episodes))
+    logp_all = torch.log_softmax(net(pooled, budget, role), -1)
+    logp = logp_all.gather(-1, a[:, None]).squeeze(-1)
+    ent = -(logp_all.exp() * logp_all).sum(-1)
+    A = torch.tensor([x for row in turn_adv for x in row], dtype=torch.float32, device=dev)
+    if A.shape[0] != logp.shape[0]:
+        raise ValueError("turn advantages must align with the episodes' turns")
+    mask = A != 0
+    pg = -(A[mask] * logp[mask]).sum() / max(1, int(mask.sum())) if int(mask.sum()) else logp.sum() * 0.0
+    loss = pg - float(eta) * ent.mean()
+    probs = logp_all.exp().mean(0).detach().cpu().tolist()
+    return loss, {"loss": float(loss), "pg_loss": float(pg), "entropy": float(ent.mean()), "eta": float(eta),
+                  "episodes_kept": float(len({int(e) for e, m in zip(ep.tolist(), mask.tolist()) if m})),
+                  **{f"pi_mean_d{k + 1}": p for k, p in enumerate(probs)}}
+
+
 def reinforce_loss(net: DepthPolicyNet, episodes: Sequence[Episode], advantages: Sequence[float],
                    keep: Sequence[bool], eta: float) -> Tuple[torch.Tensor, Dict[str, float]]:
     dev = net.fc1.weight.device
@@ -171,8 +253,20 @@ class ControllerTrainer:
                 m[f"{pre}success_{d}"] = sum(e.success for e in sub) / len(sub)
                 m[f"{pre}C_compute_{d}"] = float(np.mean([e.meta["C_compute"] or 0 for e in sub]))
         self.net.train()
+        if "val/success" in m and self.step > 0:  # the untrained step-0 policy is never "best"
+            m["val/score"] = float(m["val/success"]) - float(self.cfg["lam"]) * float(m["val/C_compute"])
+            best = self._best_score()
+            if best is None or m["val/score"] > best + 1e-12:
+                m["val/new_best"] = True
+                self.save("best")
         self._append("val_log.jsonl", m)
         return m
+
+    def _best_score(self) -> Optional[float]:
+        rows = [json.loads(l) for l in (self.out / "val_log.jsonl").read_text().splitlines()
+                if l.strip()] if (self.out / "val_log.jsonl").exists() else []
+        sc = [r["val/score"] for r in rows if "val/score" in r]
+        return max(sc) if sc else None
 
     def train(self) -> Path:
         c = self.cfg
@@ -193,8 +287,13 @@ class ControllerTrainer:
             self.net.train()
             t_roll = time.time() - t0
             adv, keep, st = group_advantages([e.reward for e in eps], gids, eps=float(c.get("adv_eps", 1e-6)))
-            loss, lm = reinforce_loss(self.net, eps, adv, keep, eta_at(self.step, total, float(c.get("eta0", 0.01)),
-                                                                       float(c.get("eta_decay_until", 1.0))))
+            eta = eta_at(self.step, total, float(c.get("eta0", 0.01)), float(c.get("eta_decay_until", 1.0)))
+            if c.get("advantage", "episode") == "turn_rtg":
+                tadv, tst = turn_rtg_advantages(eps, gids, float(c["lam"]), eps=float(c.get("adv_eps", 1e-6)))
+                st = {**st, **tst}
+                loss, lm = reinforce_turn_loss(self.net, eps, tadv, eta)
+            else:
+                loss, lm = reinforce_loss(self.net, eps, adv, keep, eta)
             self.opt.zero_grad()
             loss.backward()
             gn = float(torch.nn.utils.clip_grad_norm_(self.net.parameters(), float(c.get("grad_clip", 1.0))))

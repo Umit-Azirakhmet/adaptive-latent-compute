@@ -134,3 +134,19 @@ why, what was chosen. Decisions marked (Akash) were made by Akash on the date gi
   and RQ4 runs on Sokoban (the RQ4 spec preferred NESTful if only one environment fits; this choice is the opposite,
   for time). What already exists for NESTful stays reported as such: val labels, test-state baselines, supervised MLP
   and uncertainty rule (state level only).
+
+## R17. Fix for the sweep's collapse: per-turn credit + best checkpoint by validation (2026-11-26)
+- **Observed (R15 sweep):** both λ = 0.1 and 0.3 went d4 → always-d3 (steps 10-20) → mostly d=1 (steps 40-50); val
+  argmax success 32.3% → 5.2% (λ 0.1) / 4.2% (λ 0.3). λ = 0.3 at step 30 was a per-state mix: 24.0% at C 0.528 on val.
+- **Diagnosis:** the episode advantage multiplies Σ_t log π(d_t): an episode that used d=1 on harmless turns and still
+  succeeded raises d=1 on every turn, including those where it breaks the episode.
+- **Fix (`advantage: turn_rtg`):** A_t from the return-to-go G_t = Σ_{k≥t} (r_k − λ·c_k) (Sokoban reward split per turn,
+  c_k = the turn's share of C_compute; G_0 = the episode reward), normalised over the group's episodes that reached turn
+  t. Same lr (1e-4), entropy schedule, B, G, λ = 0.3, 50 steps, so the credit rule is the only change.
+- **Toy check (CPU, `test_turn_credit_keeps_depth_where_it_matters` + a scratch comparison):** 2 turns, success iff
+  turn-0 depth ≥ 3, turn-1 depth only costs compute, λ = 0.3, 150 steps: episode credit leaked d=1 into turn 0
+  (p = 0.07); per-turn credit kept turn 0 at d=3 (p ≈ 1.0). **Neither learned to cut turn-1 depth** in 150 steps (the
+  solve bonus in turn 1's return is noise for its depth choice). So the fix targets the collapse, not per-turn savings.
+- **Best checkpoint:** each validation (steps ≥ 1) scores argmax success − λ·C_compute; the best is saved as
+  `ckpt/best.pt` and copied to `results/controllers/<run_id>_best.pt`. The untrained step-0 policy is excluded.
+- Selection on 96 val `tune` boards, reported on the 900 test boards.
