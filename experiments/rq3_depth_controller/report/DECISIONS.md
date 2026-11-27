@@ -173,3 +173,13 @@ why, what was chosen. Decisions marked (Akash) were made by Akash on the date gi
   (`turn_rtg` + `turn_adv_scale: episode`), λ = 0.3; (3) λ = 0.3, episode credit, **seed 1** (does the sweep's step-30
   result reproduce?); (4) λ = 0.2, episode credit. 50 steps each, val every 10, best checkpoint by val score, then
   its test evaluation (argmax + sampled). Same settings as R15 otherwise; one GPU job at a time.
+
+## R20. Outcome of the overnight chain (2026-11-27, test = 900 Sokoban boards, argmax unless noted)
+- Supervised MLP: `none`→4 26.7% at C 0.666 (80 TFLOPs/episode); `none` dropped 20.3% at C 0.503 (61).
+- R18 corrected per-turn rule: collapsed by step 30 like the others; best checkpoint (step 20) = always-d3, 29.8% at C 0.746.
+- λ = 0.3, seed 1: d3 plateau then d2/d1 drift; best (step 20) = always-d3, 29.6% at C 0.749. **The seed-0 step-30
+  result (24.3% at C 0.534) did not reproduce.**
+- λ = 0.2: best = step 10, 28.6% [25.7, 31.2] at C 0.693, 75 TFLOPs/episode; per-turn-type depth planning 3.77 >
+  dependency 2.92 > routine 2.79 > recovery 2.33. Above the fixed-depth line at matched C_compute (≈24.0% at 0.69).
+- Every run collapses toward cheap depths by step 20-40 regardless of the credit rule; useful controllers exist only
+  as early/mid checkpoints selected on val. Report them as such (single seed, val-selected checkpoint).
