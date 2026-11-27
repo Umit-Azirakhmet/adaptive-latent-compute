@@ -28,3 +28,54 @@ def test_status_on_fake_dirs(tmp_path, capsys):
     assert status.main(["--outputs", str(tmp_path)]) == 0
     out = capsys.readouterr().out
     assert "step 2/10" in out and "sample" in out and "pipeline_sweep_sokoban" in out
+
+
+def test_progress_helpers(tmp_path):
+    assert status.bar(0.5, 10).startswith("[#####-----]")
+    names = status.policy_names(["fixed:2", "gate:0.3", "oracle", "controller:/x/a_step30.pt:sample",
+                                 "controller:/x/b.pt:argmax:0.5"])
+    assert names == ["fixed_d2", "gate_0.3", "oracle", "a_step30_sample", "b_argmax_b0.5"]
+    root = tmp_path / "episodes/test/a_step30_sample"
+    root.mkdir(parents=True)
+    (root / "sokoban_easy.DONE").write_text("300 episodes in 120s\n")
+    ep = status.eval_progress(["x", "--split", "test", "--policies", "controller:/x/a_step30.pt:sample"], tmp_path)
+    assert ep["done"] == 1 and ep["total"] == 3 and ep["eta_s"] == 240
+
+
+def test_watchdog_restarts_and_stops(tmp_path, monkeypatch):
+    import watchdog as wd
+
+    d = tmp_path / "pipe"
+    monkeypatch.setattr(wd, "pipe_dir", lambda s: d)
+    d.mkdir()
+    ev = d / "events.log"
+    ev.write_text("[t] PIPELINE START\n")
+    state = {"alive": False, "starts": 0}
+
+    def start():
+        state["starts"] += 1
+        if state["starts"] == 1:  # first runner fails a step and exits
+            ev.write_text(ev.read_text() + "[t] PIPELINE FAILED: not done ['x']\n")
+        else:  # second one finishes
+            ev.write_text(ev.read_text() + "[t] PIPELINE DONE\n")
+        return 100 + state["starts"]
+
+    assert wd.main(["--set", "x", "--interval", "0"], sleep=lambda s: None, alive=lambda: False, start=start) == 0
+    assert state["starts"] == 2
+    log = (d / "watchdog.log").read_text()
+    assert "restarts after failure: 1" in log and "pipeline done" in log
+
+
+def test_watchdog_gives_up_and_waits_on_busy_gpu(tmp_path, monkeypatch):
+    import watchdog as wd
+
+    d = tmp_path / "pipe"
+    monkeypatch.setattr(wd, "pipe_dir", lambda s: d)
+    d.mkdir()
+    (d / "events.log").write_text("[t] PIPELINE FAILED: not done ['x']\n")
+    (d / "runner.out").write_text("GPU already has 70000 MiB in use; refusing (use --force-gpu)\n")
+    slept, starts = [], []
+    rc = wd.main(["--set", "x", "--interval", "0", "--max-restarts", "1", "--gpu-wait", "7"], sleep=slept.append,
+                 alive=lambda: False, start=lambda: starts.append(1) or 1)
+    assert rc == 1 and 7 in slept and len(starts) == 1
+    assert "GPU busy" in (d / "watchdog.log").read_text()

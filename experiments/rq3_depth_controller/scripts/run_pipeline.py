@@ -79,7 +79,26 @@ def sweep_steps(env: str, lams: Sequence[str], prefix: str = "sweep") -> List[St
                                                    f"{C}/{prefix}_{env}_lam{l}.yaml"]]) for l in lams]
 
 
-STEP_SETS = {"main": default_steps, "sweep_sokoban": lambda: sweep_steps("sokoban", ["0.1", "0.3"])}
+def next_steps() -> List[Step]:
+    """2026-11-26 chain (R17): test-evaluate the sweep's step-30 checkpoints, rerun λ = 0.3 with per-turn credit, then
+    test-evaluate the rerun's best checkpoint. One GPU job at a time (single lane)."""
+    rl = "outputs/rq3_depth_controller/rl"
+    ck = f"{R}/controllers"
+    s30 = {l: f"{ck}/rq3_sweep_sokoban_lam{l}_s0_step30.pt" for l in ("0.1", "0.3")}
+    best = f"{ck}/rq3_rerun_sokoban_lam0.3_rtg_s0_best.pt"
+    ev = [PY, f"{S}/eval_policies.py", "episodes", "--env", "sokoban", "--split", "test", "--policies"]
+    return [
+        Step("eval_sweep_step30", "L",
+             [["cp", f"{rl}/rq3_sweep_sokoban_lam{l}_s0/ckpt/step_0030.pt", s30[l]] for l in ("0.3", "0.1")]
+             + [ev + [f"controller:{s30['0.3']}:argmax", f"controller:{s30['0.3']}:sample",
+                      f"controller:{s30['0.1']}:argmax", f"controller:{s30['0.1']}:sample"]]),
+        Step("rerun_lam0.3_rtg", "L", [[PY, f"{S}/train_controller.py", "--config", f"{C}/rerun_sokoban_lam0.3_rtg.yaml"]]),
+        Step("eval_rerun_best", "L", [ev + [f"controller:{best}:argmax", f"controller:{best}:sample"]]),
+    ]
+
+
+STEP_SETS = {"main": default_steps, "sweep_sokoban": lambda: sweep_steps("sokoban", ["0.1", "0.3"]),
+             "next": next_steps}
 
 
 class Pipeline:

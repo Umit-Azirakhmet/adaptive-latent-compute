@@ -1,0 +1,6 @@
+base: experiments/rq3_depth_controller/configs/rl_sokoban_base.yaml
+lam: 0.3
+steps: 50
+val_every: 10
+save_every: 10
+advantage: turn_rtg              # per-turn return-to-go credit (DECISIONS R17); everything else as the R15 sweep
