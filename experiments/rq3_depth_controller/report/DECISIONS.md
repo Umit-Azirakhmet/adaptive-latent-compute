@@ -150,3 +150,19 @@ why, what was chosen. Decisions marked (Akash) were made by Akash on the date gi
 - **Best checkpoint:** each validation (steps ≥ 1) scores argmax success − λ·C_compute; the best is saved as
   `ckpt/best.pt` and copied to `results/controllers/<run_id>_best.pt`. The untrained step-0 policy is excluded.
 - Selection on 96 val `tune` boards, reported on the 900 test boards.
+
+## R18. The per-turn-credit rerun collapsed faster; cause and a corrected rule (not yet run) (2026-11-26)
+- **Result:** `rerun_sokoban_lam0.3_rtg` (R17) reached 51% d=1 by step 9 and 80% by step 19; val at step 10: argmax
+  1.0% success at C 0.27. The sweep's episode-level credit took ~40 steps to collapse.
+- **Cause (checked on the rerun's own rollouts, steps 1-10, approx. G_t with solve bonus, move cost and compute
+  cost):** the median within-group std of G_t falls from 0.068 at turn 0 to 0.0056 at turn 9, and the share of
+  (group, turn) cells that still contain a solved episode falls from 54% to 4%. Normalising each cell by its own std
+  turned the tiny compute-cost gaps of late, all-failing turns into unit-size advantages (~12× the weight of turn 0),
+  almost all of them "be cheaper"; the shared network spread d=1 to every turn.
+- **The R17 toy missed it:** its episodes always had 2 turns. A 4-turn toy with variable length (scratch) did not
+  collapse under either rule either, so toys are not evidence here; the rollout statistics above are.
+- **Corrected rule:** `turn_adv_scale: episode` divides every turn of a group by the std of the group's episode
+  rewards (G_0) instead of the cell's own std (unit test `test_episode_scale_keeps_late_cost_only_advantages_small`).
+  Implemented and tested on CPU only; **not run** (Akash decides).
+- The best checkpoint of the rerun is its step-10 one (the first validation), already collapsed; its test evaluation
+  in the chain is kept for completeness, not as a candidate.

@@ -224,3 +224,22 @@ def test_best_checkpoint_skips_step0_and_tracks_score(tmp_path):
     net, meta = load_controller(tmp_path / "ckpt/best.pt")
     best_row = max(rows[1:], key=lambda r: r["val/score"])
     assert meta["step"] == best_row["step"] or best_row["val/score"] == rows[1]["val/score"]
+
+
+def test_episode_scale_keeps_late_cost_only_advantages_small():
+    """R18: two episodes solve at turn 1; two fail and run 4 turns differing only in late depth (compute cost).
+    Turn-scale normalisation makes the late cost gap a ±0.7 advantage; episode scale keeps it small."""
+    lam = 0.3
+    win = [(3, True, 0, 0, 4), (3, True, 0, 1, 4)]
+    lose_a = [(3, True, 0, 0, 4), (3, True, 0, 0, 4), (1, True, 0, 0, 4), (1, True, 0, 0, 4)]
+    lose_b = [(3, True, 0, 0, 4), (3, True, 0, 0, 4), (4, True, 0, 0, 4), (4, True, 0, 0, 4)]
+    eps = [_sok_ep(win, True, lam=lam), _sok_ep(win, True, lam=lam), _sok_ep(lose_a, False, lam=lam),
+           _sok_ep(lose_b, False, lam=lam)]
+    g = ["g"] * 4
+    a_turn, _ = turn_rtg_advantages(eps, g, lam, scale="turn")
+    a_ep, _ = turn_rtg_advantages(eps, g, lam, scale="episode")
+    assert abs(a_turn[2][3]) > 0.5  # late turn, failing episodes only: blown up to unit scale
+    assert abs(a_ep[2][3]) < 0.1 * abs(a_turn[2][3])
+    assert a_ep[0][0] > 0 > a_ep[2][0]  # the turn that decides success keeps a clear sign
+    with pytest.raises(ValueError):
+        turn_rtg_advantages(eps, g, lam, scale="nope")

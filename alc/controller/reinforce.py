@@ -69,10 +69,15 @@ def sokoban_turn_rewards(ep: Episode, values: Optional[Dict[str, float]] = None)
 
 
 def turn_rtg_advantages(episodes: Sequence[Episode], group_ids: Sequence[str], lam: float, *, eps: float = 1e-6,
-                        turn_rewards=sokoban_turn_rewards) -> Tuple[List[List[float]], Dict[str, float]]:
+                        turn_rewards=sokoban_turn_rewards, scale: str = "turn") -> Tuple[List[List[float]], Dict[str, float]]:
     """Per-turn credit (DECISIONS R17): G_t = Σ_{k≥t} (r_k − λ·c_k), with c_k = d_k·n_k / (4·Σ_j n_j) (so G_0 =
     R_task − λ·C_compute = the episode reward). A_t = (G_t − mean) / (std + eps) over the group's episodes that reached
-    turn t; 0 when fewer than 2 reached it or their G_t are identical."""
+    turn t; 0 when fewer than 2 reached it or their G_t are identical.
+
+    ``scale="turn"`` divides by the std of G_t at that turn (R17; collapsed in the rerun: at late turns only failing
+    episodes remain and their G_t differ almost only by compute cost, so tiny cost gaps became unit advantages).
+    ``scale="episode"`` divides every turn of a group by the std of the group's episode rewards G_0 (R18), so a
+    turn's advantage stays proportional to how much its return-to-go actually differs."""
     G: List[List[float]] = []
     for e in episodes:
         r = turn_rewards(e)
@@ -90,6 +95,10 @@ def turn_rtg_advantages(episodes: Sequence[Episode], group_ids: Sequence[str], l
     groups: Dict[str, List[int]] = {}
     for j, gid in enumerate(group_ids):
         groups.setdefault(str(gid), []).append(j)
+    if scale not in ("turn", "episode"):
+        raise ValueError(scale)
+    group_sd = {g: (float(np.std([G[j][0] for j in idx], ddof=1)) if len(idx) > 1 else 0.0)
+                for g, idx in groups.items()}
     n_cells = n_zero = 0
     for idx in groups.values():
         T = max(len(G[j]) for j in idx)
@@ -102,7 +111,11 @@ def turn_rtg_advantages(episodes: Sequence[Episode], group_ids: Sequence[str], l
             if v.max() - v.min() <= 1e-9:
                 n_zero += 1
                 continue
-            mu, sd = v.mean(), v.std(ddof=1)
+            mu = v.mean()
+            sd = v.std(ddof=1) if scale == "turn" else group_sd[str(group_ids[js[0]])]
+            if sd <= 1e-12:
+                n_zero += 1
+                continue
             for j, x in zip(js, v):
                 adv[j][t] = float((x - mu) / (sd + eps))
     return adv, {"turn_cells": float(n_cells), "turn_zero_var_frac": n_zero / n_cells if n_cells else 0.0,
@@ -289,7 +302,8 @@ class ControllerTrainer:
             adv, keep, st = group_advantages([e.reward for e in eps], gids, eps=float(c.get("adv_eps", 1e-6)))
             eta = eta_at(self.step, total, float(c.get("eta0", 0.01)), float(c.get("eta_decay_until", 1.0)))
             if c.get("advantage", "episode") == "turn_rtg":
-                tadv, tst = turn_rtg_advantages(eps, gids, float(c["lam"]), eps=float(c.get("adv_eps", 1e-6)))
+                tadv, tst = turn_rtg_advantages(eps, gids, float(c["lam"]), eps=float(c.get("adv_eps", 1e-6)),
+                                                scale=str(c.get("turn_adv_scale", "turn")))
                 st = {**st, **tst}
                 loss, lm = reinforce_turn_loss(self.net, eps, tadv, eta)
             else:
