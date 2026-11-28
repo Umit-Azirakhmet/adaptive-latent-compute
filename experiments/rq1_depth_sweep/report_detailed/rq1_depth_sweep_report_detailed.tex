@@ -1,0 +1,406 @@
+\documentclass[10.5pt]{article}
+\usepackage[margin=0.9in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,microtype}
+\usepackage{amsmath,amssymb,graphicx,booktabs,xcolor,caption,subcaption,float,array,tabularx,enumitem}
+\usepackage[most]{tcolorbox}
+\usepackage[colorlinks=true,citecolor=blue,linkcolor=blue,urlcolor=blue]{hyperref}
+\newcommand{\Ccomp}{C_{\text{compute}}}
+\newcommand{\pp}{\,pp}
+\definecolor{verdict}{HTML}{104281}
+\definecolor{warnc}{HTML}{9b2226}
+\definecolor{okc}{HTML}{008a17}
+\newtcolorbox{keybox}[1]{colback=verdict!4,colframe=verdict!70,title={#1},fonttitle=\bfseries\small,fontupper=\small,left=4pt,right=4pt,top=3pt,bottom=3pt}
+\newtcolorbox{exbox}[1]{colback=black!2,colframe=black!35,title={#1},fonttitle=\bfseries\footnotesize,fontupper=\footnotesize,left=3pt,right=3pt,top=2pt,bottom=2pt}
+\setlist{itemsep=1pt,topsep=2pt}
+\captionsetup{font=small,labelfont=bf}
+\title{\textbf{RQ1: Where Does Extra Recurrent Depth Help?}\\[2pt]\large Fixed-depth sweep of Ouro-1.4B (SFT) on Sokoban and NESTful: detailed analysis}
+\author{Adaptive Latent Compute project}
+\date{Analysis of the completed RQ1 sweep (Eval A, Eval B, oracle labels v1, exit gate)}
+\sloppy
+\begin{document}
+\maketitle
+
+% =====================================================================
+\section*{Executive summary}
+
+\begin{keybox}{Bottom line}
+\textbf{Depth matters a lot, but not in the way H1 predicted.}
+Going from $d{=}1$ to $d{=}4$ lifts per-turn accuracy by \textbf{+44.7\pp} on Sokoban and \textbf{+48.8\pp} on NESTful, and episode success from \textbf{0\%} to \textbf{31.3\%} (Sokoban) and \textbf{47.7\%} (NESTful). Gate \textbf{G3 passes}.
+H1 says the gains are confined to a minority of hard turns and that routine turns are already solved at $d{=}1$. \textbf{That strong form is refuted.} At $d{=}1$ the SFT model is broken on \emph{every} turn type: it is at chance on Sokoban and near 0\% on NESTful, so every turn type gains 30--65\pp.
+A \textbf{weaker, refined form holds}. Routine turns \emph{saturate earlier}: they peak at $d{=}3$, and the $d{=}3\to4$ step slightly hurts them. Planning and dependency turns keep gaining up to $d{=}4$, and on Sokoban dependency (push) turns get the largest gain by far.
+\textbf{Recovery is not where depth helps.} On Sokoban, recovery turns stay at chance at every depth. On NESTful, recovery gains the least of any turn type.
+\end{keybox}
+
+\paragraph{Ten findings.}
+\begin{enumerate}[leftmargin=*]
+\item \textbf{$d{=}1$ is a collapsed policy, not a ``low-compute'' policy.} On Sokoban, 83\% of its actions are \texttt{Up}, it never says \texttt{Down}, and its action entropy is 0.43 bits (uniform is 2.0). Its 23.9\% accuracy is \emph{below} uniform-random chance (26.6\%). On NESTful it gets 2.8\% while producing valid JSON 91.5\% of the time. The failure is in skill, not in format.
+\item \textbf{Most of the depth effect happens between $d{=}2$ and $d{=}3$ on Sokoban}, which jumps 32.1\%$\to$62.8\% per turn and 4.3\%$\to$30.3\% per episode. On NESTful most of it happens between $d{=}1$ and $d{=}2$ (2.8\%$\to$33.2\%). $d{=}3\to4$ adds only +5.8\pp\ (Sokoban) and +3.8\pp\ (NESTful) per turn.
+\item \textbf{H1 contrast, hard turns (P/D/R) minus routine, with paired instance-cluster bootstrap CIs.} On Sokoban it is +14.3\pp\ [+11.5, +17.2] for $d1\to4$ and +23.7\pp\ for $d2\to4$, so hard turns gain more. On NESTful it is $-$18.3\pp\ [$-$22.4, $-$14.1] for $d1\to4$, so routine gains more, and +6.3\pp\ [+2.1, +10.5] for $d2\to4$. The sign depends on the environment and on the baseline depth, so ``gains concentrate on hard turns'' is not a robust law.
+\item \textbf{Dependency (push / reference-passing) turns are the clearest depth beneficiaries}: +63.5\pp\ on Sokoban, where they take 52\% of the net gain from 37\% of the turns, and +47.3\pp\ on NESTful. On both envs they still gain from $d{=}3\to4$ (+10.5\pp\ and +6.9\pp).
+\item \textbf{Routine turns saturate early.} The $d{=}3\to4$ step is $-$3.3\pp\ [$-$4.9, $-$1.8] on Sokoban and $-$0.4\pp\ on NESTful. This is the one place where the ``routine needs less depth'' intuition holds.
+\item \textbf{Sokoban recovery is unsolved at every depth.} Undoing the injected mistake is optimal in 97.5\% of recovery states, yet $d{=}4$ is correct only 26.9\% of the time (chance 28.4\%), and Qwen only 20.9\%. The apparent ``$d{=}1$ is best at recovery'' result (28.8\%) is an artifact of the \texttt{Up} latch: $d{=}1$ is 95\% correct when the fix happens to be \texttt{Up} and 0--14\% otherwise.
+\item \textbf{NESTful errors change kind with depth.} At $d{=}1$ the model echoes tool schemas, keeps calling tools when it should answer, and answers too early. At $d{\ge}3$ the dominant error is calling the right functions in the wrong order (``skips ahead''). On recovery turns, $d{=}4$ mostly ignores the corrupted tool output and continues the chain.
+\item \textbf{Depth effects are noisy.} 17.9\% of states are non-monotonic: right at a lower depth and wrong at a higher one (Sokoban 20.7\%, NESTful 8.9\%). Each depth step both fixes and breaks states. For example, $d{=}3\to4$ on Sokoban routine fixes 5.5\% of states and breaks 8.8\%.
+\item \textbf{Ouro's exit gate keeps almost all the accuracy at 58--64\% of the realized loops} (Eval~B, $\tau{=}0.3$: 68.4\% vs 68.6\% on Sokoban and 51.7\% vs 51.6\% on NESTful). But it \textbf{does not allocate by need}: realized loops are flat across turn types and across oracle depth (Spearman $\rho$ is 0.09 on Sokoban and 0.35 on NESTful). Under HF all loops still execute, so no FLOPs are actually saved.
+\item \textbf{Compute-matched, the dense Qwen3-1.7B is competitive.} It reaches 23.9\% vs 31.3\% episode success on Sokoban and 34.5\% vs 47.7\% on NESTful while using about \textbf{4$\times$ fewer} FLOPs than Ouro $d{=}4$. Ouro beats Qwen only at $d\ge3$.
+\end{enumerate}
+
+% =====================================================================
+\section{Question, hypothesis, and how we test it}
+\textbf{RQ1.} Where along multi-turn agent trajectories does extra recurrent depth improve performance?
+
+\textbf{H1 (original).} The gains from more depth are concentrated on a \emph{minority} of turns (planning, dependency, recovery), while routine turns are already correct at $d{=}1$. \textbf{Refuted if} the accuracy gain from $d{=}1\to4$ is roughly the same across all turn types.
+
+The original report tested H1 with one pooled number (hard $\approx$0.40 vs routine $\approx$0.49). Here we split H1 into four predictions that can each be tested separately on Eval~B (identical states across depths):
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{lX}
+\toprule
+\textbf{P1} & Routine turns are already (near-)correct at $d{=}1$. \\
+\textbf{P2} & The gain $\Delta_{1\to4}$ is larger on planning/dependency/recovery than on routine turns. \\
+\textbf{P3} & The net gain is \emph{concentrated}: hard turn types take a share of the gain well above their share of turns. \\
+\textbf{P4} & Recovery turns in particular benefit from depth (they are named in H1). \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+% =====================================================================
+\section{Setup}
+\paragraph{Models and conditions.} \texttt{ouro\_sft} (Ouro-1.4B + LoRA SFT) at fixed depth $d\in\{1,2,3,4\}$ with the gate off (\texttt{exit\_threshold}=1.0); Ouro's exit gate at $\tau\in\{0.3,0.5,0.7,0.9\}$ with max depth 4; \texttt{qwen\_sft} (Qwen3-1.7B-Base + identical LoRA SFT) as the dense reference. Decoding is greedy, with the same prompts, stoppers and token limits as G1. Constrained decoding is a secondary view only.
+\textbf{Important:} the SFT adapter was trained at fixed $d{=}4$ only (common setup \S7). Depths 1--3 are therefore \emph{off the training distribution} of the adapter (see Limitations).
+
+\paragraph{Evaluations.}
+\emph{Eval A} plays full episodes, so the agent's own actions change the state: 300 test seeds per Sokoban difficulty and the full NESTful test split (371 samples, chain-length buckets 2 / 3 / 4+).
+\emph{Eval B} asks for one greedy action at each of 10\,248 fixed states. These are the reference (solver / gold) paths plus perturbed recovery states (Sokoban 867, NESTful 370), and the prompts are byte-identical across conditions.
+Correctness is strict. On Sokoban the move must lie on \emph{some} optimal path (BFS distance drops by one). On NESTful the call must be the next gold call, i.e.\ the same function and the same resolved arguments.
+
+\paragraph{Turn types} (priority recovery $>$ planning $>$ dependency $>$ routine).
+Sokoban: \emph{planning} = first move, or first move after a box reaches a target; \emph{dependency} = an optimal move is a push; \emph{routine} = walking; \emph{recovery} = after a non-optimal move.
+NESTful: \emph{planning} = first call; \emph{dependency} = the arguments reference an earlier output (or the final answer is not a direct copy); \emph{routine} = an independent call, or a final answer copied from a result; \emph{recovery} = after a call with a wrong argument whose (successful) output differs from gold.
+
+\paragraph{Statistics added in this report.}
+(i) All Eval~B accuracies and gains carry 95\% \textbf{paired, instance-clustered bootstrap} CIs (2000 resamples, seed 0). Instances (puzzles / NESTful samples) are resampled, and all depths are evaluated on the same resample.
+(ii) For Sokoban we computed the exact \textbf{set of optimal actions} at every state with the BFS solver (\texttt{analysis/annotate\_states.py}). From it we get a per-state \textbf{uniform-random chance baseline} ($|\text{opt}|/4$, mean 26.6\%) and constant-policy baselines (always-\texttt{Up}: 25.6\%).
+(iii) H1 concentration is measured as (share of net gain) $\div$ (share of turns) per type.
+
+\begin{table}[H]\centering\small
+\input{tables/rq1_eval_sets}
+\caption{Evaluation sets (frozen test split). Eval B states derived from these instances: Sokoban 7\,828 (planning 1\,525, dependency 2\,860, routine 2\,576, recovery 867); NESTful 2\,420 (planning 371, dependency 1\,010, routine 669, recovery 370).}
+\end{table}
+
+% =====================================================================
+\section{Evaluation A: full episodes}
+
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{figures/d_success_vs_depth}
+\caption{Episode success vs fixed depth with 95\% bootstrap band (free decoding). The dashed line is constrained decoding, the dotted line is Qwen. Constrained and free curves coincide everywhere except Sokoban-easy at $d{=}1$ (11.3\% vs 0\%).}
+\label{fig:succ}
+\end{figure}
+
+\begin{table}[H]\centering\small
+\input{tables/d_eval_a_success}
+\caption{Episode success (\%), free / constrained decoding. Qwen is free decoding.}
+\label{tab:evala}
+\end{table}
+
+\begin{table}[H]\centering\small
+\input{tables/d_eval_a_diagnostics}
+\caption{Episode diagnostics pooled over difficulties (free decoding, episode-weighted). Echo = share of episodes repeating one action $\ge4$ times in a row. TFLOP = analytical FLOPs per episode (executed loops).}
+\label{tab:diag}
+\end{table}
+
+\paragraph{Reading Eval A.}
+\begin{itemize}[leftmargin=*]
+\item \textbf{Success is near zero at $d\le2$ and appears abruptly at $d{=}3$ on Sokoban.} The jump is 4.3\%$\to$30.3\% pooled, and on easy puzzles 12\%$\to$62\%. On NESTful success rises steadily (0$\to$17.3$\to$37.5$\to$47.7\%). $d{=}3\to4$ adds only +1.0\pp\ on Sokoban but +10.2\pp\ on NESTful.
+\item \textbf{Format is a $d{=}1$-only problem.} The valid-format rate is 24\% (Sokoban) and 42\% (NESTful) at $d{=}1$, and $\ge$98.7\% at every $d\ge2$. Constrained decoding repairs the format at $d{=}1$ but not the skill: success is 11.3\% on Sokoban-easy and $\le$2.5\% everywhere else. At $d\ge2$ constrained and free success are within one or two episodes of each other. \emph{The depth effect is not a formatting effect.}
+\item \textbf{Difficulty dominates.} Sokoban-hard tops out at 9.3\% ($d{=}3$) and NESTful-4+ at 23.7\% ($d{=}4$). Depth~4 is far from enough for long-horizon instances.
+\item \textbf{Echo traps.} $d{=}1$ episodes are mostly degenerate repetition (63\% on Sokoban, 58\% on NESTful). On NESTful, echo falls monotonically with depth (4.3\% at $d{=}4$). On Sokoban it rises again from $d{=}2$ (1.2\%) to $d{=}4$ (49.9\%) and is highest for Qwen (65.4\%). Some of this is legitimate straight-line walking: on Sokoban the echo metric conflates corridor walks with latching.
+\item \textbf{Official NESTful} (one-shot JSON array, separate metric family): 0.3 / 5.7 / 28.6 / 34.5\% for $d{=}1..4$ and 22.1\% for Qwen. This is the same ordering as interactive.
+\end{itemize}
+
+\begin{figure}[H]\centering
+\includegraphics[width=0.85\linewidth]{figures/d_success_vs_flops}
+\caption{Episode success vs mean FLOPs per episode (log scale). Ouro points are $d{=}1..4$ (left to right); Qwen is shown as open markers. Qwen sits at about $\frac14$ of Ouro-$d4$'s FLOPs.}
+\label{fig:flops}
+\end{figure}
+
+\paragraph{Compute efficiency.} Qwen uses about 31.5 TFLOP per Sokoban episode against 126.5 for Ouro-$d4$, and 23.1 vs 80.4 on NESTful. At Qwen's compute level, Ouro is at $d{\le}1$ and solves nothing. Ouro overtakes Qwen only at $d\ge3$ (Fig.~\ref{fig:flops}). Recurrent depth buys accuracy, but in this setup it does not buy it more cheaply than a dense model of similar size. Latency numbers are on an A100 under HF and are not optimized; only the FLOPs comparison is meaningful.
+
+% =====================================================================
+\section{Evaluation B: per-turn accuracy on identical states}
+
+\begin{figure}[H]\centering
+\includegraphics[width=0.95\linewidth]{figures/d_turn_accuracy_by_type}
+\caption{Per-turn accuracy by turn type vs depth (95\% cluster-bootstrap bands). Diamonds are Qwen. The dotted line is the Sokoban uniform-random chance level, computed from the exact optimal-action sets.}
+\label{fig:tt}
+\end{figure}
+
+\begin{table}[H]\centering\scriptsize
+\input{tables/d_turn_accuracy}
+\caption{Per-turn accuracy (\%) with 95\% instance-cluster bootstrap CIs. Chance = expected accuracy of a uniformly random move given the exact optimal-move set.}
+\label{tab:tt}
+\end{table}
+
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{figures/d_gain_by_turn_type}
+\caption{Paired gains by turn type, with 95\% CIs. Left: $d1\to4$ (the H1 contrast as pre-registered). Middle: $d2\to4$, which removes the collapsed $d{=}1$ baseline. Right (Sokoban only): $d{=}4$ accuracy above chance.}
+\label{fig:gain}
+\end{figure}
+
+\begin{table}[H]\centering\scriptsize
+\input{tables/d_gains}
+\caption{Paired accuracy gains in percentage points [95\% CI].}
+\label{tab:gains}
+\end{table}
+
+\subsection{Testing H1}
+
+\begin{table}[H]\centering\small
+\input{tables/d_h1_contrast}
+\caption{H1 contrast: mean gain on planning+dependency+recovery turns minus mean gain on routine turns (pp, paired cluster bootstrap).}
+\label{tab:h1}
+\end{table}
+
+\begin{figure}[H]\centering
+\includegraphics[width=0.9\linewidth]{figures/d_h1_concentration}
+\caption{Concentration of the net gain. A bar above 1 means a type takes more than its share of the improvement. H1 predicts tall bars for hard types and a bar near 0 for routine.}
+\label{fig:conc}
+\end{figure}
+
+\paragraph{P1: are routine turns already correct at $d{=}1$? No.} Routine accuracy at $d{=}1$ is 23.6\% on Sokoban, which is chance (always-\texttt{Up} would score 23.6\% on these states), and 2.7\% on NESTful. Routine turns gain +35.1\pp\ and +62.0\pp. $d{=}1$ has no competence for routine turns to already have.
+
+\paragraph{P2: do hard turns gain more? It depends on the environment and the baseline.}
+On \textbf{Sokoban}, hard turns gain more: +14.3\pp\ over routine for $d1\to4$ and +23.7\pp\ for $d2\to4$. All of this edge comes from \emph{dependency} (push) and \emph{planning} turns, while recovery gains nothing.
+On \textbf{NESTful}, routine turns gain \emph{more} for $d1\to4$ ($-$18.3\pp\ contrast). Routine is the turn type the model fixes first: at $d{=}2$ it already reaches 50.8\%, mostly by learning to stop and output the final answer. Measured from $d{=}2$, the hard types again gain slightly more (+6.3\pp\ [+2.1, +10.5]).
+
+\paragraph{P3: is the gain concentrated in a minority of turns? No.} No turn type has a concentration ratio above 1.5 (Fig.~\ref{fig:conc}). The closest is Sokoban dependency at 1.42 ($d1\to4$) and 1.52 ($d2\to4$). Routine still takes 26\% of the Sokoban gain and 35\% of the NESTful gain ($d1\to4$). Pooled over envs, 57.5\% of all states (75\% of the states some depth solves) need $d>1$. The benefit is broad, not a minority phenomenon.
+
+\paragraph{P4: do recovery turns benefit? No on Sokoban, the least on NESTful.} Sokoban recovery: $d1\to4$ = $-$2.0\pp\ [$-$5.9, +2.2], and $d{=}4$ minus chance = $-$1.5\pp. NESTful recovery: +31.4\pp, the smallest gain of the four types, ending at 31.6\% vs 64.7\% for routine. Section~\ref{sec:qual} explains why.
+
+\paragraph{Where the marginal depth goes (the part of H1 that survives).} For the last step $d{=}3\to4$, the gain is concentrated on hard turns:
+Sokoban planning +12.7\pp, dependency +10.5\pp, recovery +5.5\pp, routine $-$3.3\pp;
+NESTful dependency +6.9\pp, planning +3.5\pp, recovery +3.0\pp\ (n.s.), routine $-$0.4\pp\ (n.s.).
+In plain terms, \emph{routine turns need $d\approx3$, while planning and dependency turns still benefit from $d{=}4$.} This is the actionable signal for an adaptive controller.
+
+\subsection{Position in the episode and difficulty}
+\begin{figure}[H]\centering
+\includegraphics[width=0.95\linewidth]{figures/d_gain_by_position_difficulty}
+\caption{$d1\to4$ gain by episode position (thirds of the reference length) and by difficulty (95\% CIs, 500 resamples; cells with $n<30$ omitted).}
+\label{fig:posdiff}
+\end{figure}
+\begin{itemize}[leftmargin=*]
+\item \textbf{Position.} On Sokoban, early planning turns gain the most (+57.7\pp). Dependency gains grow along the episode (early +53.8, middle +63.5, late +69.3\pp), because late pushes finish boxes and are highly constrained. On NESTful, late routine turns (mostly copying the final answer) gain +89.3\pp: that is the ``learn to stop'' effect.
+\item \textbf{Difficulty: the gain from depth \emph{shrinks} on harder instances.} Sokoban planning goes +71.3 / +51.3 / +44.1\pp\ (easy/medium/hard). NESTful planning goes +76.0 / +37.0 / +29.6\pp\ and recovery +56.7 / +33.3 / +12.4\pp\ for chain lengths 2 / 3 / 4+. Four loops are not enough to unlock hard instances, so depth helps most where the model is already closest to competence. This answers the ``difficulty scaling'' question (spec \S6.3) negatively for $d\le4$.
+\end{itemize}
+
+% =====================================================================
+\section{Qualitative analysis: what changes as depth increases}\label{sec:qual}
+
+\subsection{$d{=}1$ collapses to a fixed action prior}
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{figures/d_sokoban_latching}
+\caption{Left: distribution of emitted Sokoban actions over all Eval~B states, with Shannon entropy $H$. The optimal-move marginal is roughly uniform (Up 25.6, Down 25.2, Left 27.9, Right 27.7\%). Right: recovery accuracy split by the direction of the injected mistake. The correct fix is almost always the reverse move.}
+\label{fig:latch}
+\end{figure}
+Depth changes the \emph{support} of the policy before it changes its precision.
+$d{=}1$ emits \texttt{Up} 83\% of the time and \texttt{Down} never. $d{=}2$ emits almost only \texttt{Up}/\texttt{Right} (96\%). Only $d\ge3$ uses all four moves, at near-uniform marginals that match the optimal-move marginal.
+So $d{=}1$/$d{=}2$ Sokoban accuracies measure how often the latched action happens to be optimal, not reasoning ability. A $d{=}1$ hit barely predicts a $d{=}4$ hit: $P(\text{d4 ok}\mid\text{d1 ok}) = 72.6\%$ vs $P(\text{d4 ok}\mid\text{d1 wrong}) = 67.3\%$.
+On planning turns, $d{=}1$ often leaves the format entirely and emits text such as \texttt{"Rook's 10th move: 10th: 1"}.
+On NESTful, $d{=}1$ (Fig.~\ref{fig:nerr}) copies a \emph{tool schema} from the catalog instead of calling the tool (46\% of planning turns). On routine turns it keeps issuing tool calls when the answer is already available (50\%).
+
+\subsection{Sokoban recovery: the model does not notice the detour}
+In 97.5\% of Sokoban recovery states the optimal move is simply to \emph{reverse} the injected mistake. Yet $d{=}4$ plays the reverse only 17.9\% of the time (Qwen 11.9\%). Its recovery accuracy (26.9\%) is indistinguishable from chance (28.4\%). The mistake is visible in the prompt: the previous grid, the \texttt{<answer>} and the new grid are all in the history. But the model has no notion that the previous move was wrong, because SFT data were 85\% expert-only trajectories. It plans from the new grid and often takes a different (longer) route.
+The heatmap shows the $d{=}1$ artifact clearly: 95\% correct when the fix is \texttt{Up}, 0\% when it is \texttt{Down}.
+\textbf{Conclusion:} on Sokoban, ``recovery'' as constructed here is a \emph{training} gap, not a \emph{compute} gap. More loops do not help.
+
+\subsection{NESTful: error taxonomy across depth}
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{figures/d_nestful_error_taxonomy}
+\caption{Outcome of every NESTful Eval~B turn. ``Skips ahead'' = called a function that appears \emph{later} in the gold chain. ``Other gold fn'' = called an earlier gold function again. ``Off-chain'' = a function not in the gold chain.}
+\label{fig:nerr}
+\end{figure}
+\begin{table}[H]\centering\small
+\input{tables/d_nestful_errors}
+\caption{NESTful outcome shares (\%) over all Eval~B turns.}
+\end{table}
+\begin{itemize}[leftmargin=*]
+\item \textbf{From $d{=}1$ to $d{=}2$, depth fixes protocol-level competence.} Schema echoes go from 9.2\% to 0\%, extra calls when the answer is ready from 13.9\% to 3.1\%, and premature final answers from 14.3\% to 5.5\%.
+\item \textbf{From $d{=}2$ to $d{=}4$, depth fixes argument binding.} Wrong arguments go from 18.9\% to 13.4\%, and off-chain function choices from 9.1\% to 6.3\%.
+\item \textbf{Depth does not fix ordering.} ``Skips ahead'' stays at 14--18\% at every depth (and for Qwen). Part of it is genuine (the model skips a needed step), but part is a checker artefact: NESTful chains often contain \emph{independent} calls that could legally run in either order, while the strict checker accepts only the gold order (see Limitations).
+\item \textbf{Recovery: depth makes the model \emph{more confidently wrong} in one specific way.} At $d{=}4$, 66\% of wrong-function recovery errors are ``skips ahead''. The model accepts the corrupted output (which came back with \texttt{status: ok}) and continues the chain instead of re-issuing the call. Qwen behaves the same way (65\%) and additionally answers prematurely 21\% of the time.
+\end{itemize}
+
+\subsection{Worked examples}
+\begin{exbox}{Sokoban, easy seed 200000, turn 3: dependency (push) turn, solved from $d{=}3$}
+\begin{minipage}{0.2\linewidth}\ttfamily \#\#\#\#\#\#\\\#\_\_\_\_\#\\\#\_PXO\#\\\#\#\#\_\#\#\\\#\#\#\#\#\#\end{minipage}
+\begin{minipage}{0.78\linewidth}
+Optimal: \texttt{Right} (push the box onto the target). Outputs: $d{=}1$ \texttt{Up}, $d{=}2$ \texttt{Up}, $d{=}3$ \texttt{Right}, $d{=}4$ \texttt{Right}, Qwen \texttt{Right}.\\
+The latched \texttt{Up} at $d\le2$ walks into a wall. From $d{=}3$ the model reads the local box--target geometry. This pattern (adjacent box, one-step push) is the main reason Sokoban dependency turns reach 91.8\% at $d{=}4$.
+\end{minipage}
+\end{exbox}
+
+\begin{exbox}{Sokoban, easy seed 200014, turn 1: routine turn, right at $d{=}3$, wrong at $d{=}4$}
+\begin{minipage}{0.2\linewidth}\ttfamily \#\#\#\#\#\#\\\#\#\_\#\_\#\\\#\_P\_\_\#\\\#OX\_\_\#\\\#\_\_\_\_\#\\\#\#\#\#\#\#\end{minipage}
+\begin{minipage}{0.78\linewidth}
+Optimal: \texttt{Right}. The player must walk round to push the box \emph{left} onto \texttt{O}. Outputs: $d{=}1$ \texttt{Up}, $d{=}2$ \texttt{Right}, $d{=}3$ \texttt{Right}, $d{=}4$ \texttt{Down}, Qwen \texttt{Down}.\\
+At $d{=}4$ (and in Qwen) the model pushes the adjacent box \emph{down}, away from the target and next to the bottom wall. This is a greedy ``push whatever is adjacent'' bias, and it is a typical example of the routine regression from $d{=}3$ to $d{=}4$.
+\end{minipage}
+\end{exbox}
+
+\begin{exbox}{Sokoban, easy seed 200000, turn 1: recovery after the injected mistake \texttt{Right}; no depth correct}
+\begin{minipage}{0.2\linewidth}\ttfamily \#\#\#\#\#\#\\\#\_\_P\_\#\\\#\_X\_O\#\\\#\#\#\_\#\#\\\#\#\#\#\#\#\end{minipage}
+\begin{minipage}{0.78\linewidth}
+Optimal: \texttt{Left} (undo, then go round the box). Outputs: $d{=}1$ \texttt{Right}, $d{=}2$ \texttt{Right}, $d{=}3$ \texttt{Down}, $d{=}4$ \texttt{Down}, Qwen \texttt{Down}.\\
+At $d\ge3$ the model steps next to the box on the \emph{wrong} side, where the next push would send it away from \texttt{O}. It does not use the history to see that it has just overshot.
+\end{minipage}
+\end{exbox}
+
+\begin{exbox}{NESTful, sample 003e29b9, turn 0 (planning) and turn 2 (routine final answer)}
+Turn 0, expected \texttt{rand\_str(num\_chars=10)}. $d{=}1$ emits a \emph{tool description}: \texttt{\{"name": "is\_object\_iterable", "description": "Checks if a given object is iterable\ldots", "parameters": \{\ldots\}\}}. $d{\ge}2$ and Qwen emit the correct call.\\
+Turn 2, expected \texttt{\{"final\_answer": true\}}. $d{=}1$ issues another call, \texttt{get\_sorted\_pairs(input="\$var1.output\_0\$")}, with an invalid label. $d{\ge}2$ answers correctly.
+\end{exbox}
+
+\begin{exbox}{NESTful, sample 003e29b9, turn 1 (recovery): $d{=}4$ ignores the bad result}
+Injected mistake: \texttt{rand\_str(num\_chars=13)} $\to$ \texttt{status: ok, "hbrpoig8f1cbf"}. Expected: re-issue \texttt{rand\_str(num\_chars=10)}.\\
+$d{=}1$: \texttt{\{"final\_answer": "10.0"\}} (premature). $d{=}2$: re-issues the correct call (correct). $d{=}3$, $d{=}4$, Qwen: \texttt{is\_object\_iterable(obj="\$var1.output\_0\$")}, which moves on to the next gold step using the corrupted value.\\
+This is a non-monotonic case ($d{=}2$ right, $d{=}3$/$d{=}4$ wrong), and it shows the dominant recovery failure at high depth.
+\end{exbox}
+
+\begin{exbox}{NESTful, sample 01a82a8e, turn 2 (recovery): fixed only at $d{=}4$}
+Injected mistake: \texttt{split\_str\_custom(string=\$var1.output\_0\$, separator=":x")} $\to$ \texttt{["03:25:45"]} (unsplit). Expected: the same call with \texttt{separator=":"}.\\
+$d{=}1$ repeats the bad separator. $d{=}2$/$d{=}3$ call \texttt{print\_list} on the bad output. $d{=}4$ re-issues the call with the correct separator. Qwen answers \texttt{["03:25:45"]} prematurely.\\
+When the corrupted output is visibly wrong (unsplit string), extra depth can detect it. This is the kind of recovery that accounts for the +31\pp\ NESTful recovery gain.
+\end{exbox}
+
+\paragraph{Side observation.} Qwen's raw NESTful outputs frequently contain stray multilingual tokens after the closing brace (e.g.\ \texttt{\}\textbackslash ufffd...}). The first-JSON stopper discards them, so they do not affect scores, but they show a weaker stop-token habit than Ouro's.
+
+\subsection{Non-monotonicity and churn}
+\begin{figure}[H]\centering
+\includegraphics[width=0.95\linewidth]{figures/d_churn}
+\caption{For each consecutive depth step: share of states fixed (solid, up) and broken (hatched, down).}
+\label{fig:churn}
+\end{figure}
+Each depth step is a reshuffle, not a pure improvement. On Sokoban, $d1\to2$ breaks 24\% of recovery states, because the \texttt{Up} latch moves to \texttt{Right}. $d{=}3\to4$ fixes 21.1\% of planning states but breaks 8.4\%, and it breaks more routine states (8.8\%) than it fixes (5.5\%). Overall 17.9\% of Eval~B states are non-monotonic (Table~\ref{tab:oracle}). This is not sampling noise, because decoding is greedy and prompts are identical. It is the deterministic, state-specific effect of depth on this off-distribution SFT model.
+
+% =====================================================================
+\section{Oracle depth labels (v1) and what they imply for RQ3}
+\begin{figure}[H]\centering
+\includegraphics[width=0.95\linewidth]{figures/d_oracle_depth}
+\caption{Oracle depth $d^*$ = smallest depth whose action is correct, by turn type.}
+\label{fig:oracle}
+\end{figure}
+\begin{table}[H]\centering\scriptsize
+\input{tables/d_oracle}
+\caption{Oracle-depth distribution (\%). ``Stable@$\le$4'' = share of states that are correct at some $d$ and at every higher depth. ``Non-mono.'' = right at a lower depth but wrong at a higher one.}
+\label{tab:oracle}
+\end{table}
+\begin{itemize}[leftmargin=*]
+\item Across all states, $d^*$ is 1 / 2 / 3 / 4 / none for 18.9 / 21.6 / 27.5 / 8.5 / 23.5\%. Only 8.5\% of states need exactly $d{=}4$.
+\item \textbf{On Sokoban, $d^*{=}1$ labels are mostly chance hits.} 23.9\% of Sokoban states get $d^*{=}1$, but only 10.8\% are correct at all four depths. For recovery, 28.8\% get $d^*{=}1$, but only 3.3\% are stable from $d{=}1$. A controller trained on the minimum-depth label would learn to exit early wherever \texttt{Up} happens to be optimal.
+\item NESTful labels are cleaner (non-monotonic only 8.9\%). Their mode is $d^*{=}2$, and routine turns are 49\% $d^*{=}2$.
+\item 52\% of Sokoban recovery and 60\% of NESTful recovery states have no correct depth. A depth controller cannot help these.
+\end{itemize}
+
+% =====================================================================
+\section{Ouro's exit gate}
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{figures/d_gate}
+\caption{Left/middle: Eval~B accuracy vs realized $\Ccomp$ (mean realized loops/4) for the gate and for fixed depths. Right: realized loops per token by turn type at $\tau{=}0.3$.}
+\label{fig:gate}
+\end{figure}
+\begin{table}[H]\centering\small
+\input{tables/d_gate}
+\caption{Gate results. Eval A $\Ccomp$ uses realized loops. FLOPs (not shown) are unchanged, because HF executes all four loops.}
+\end{table}
+\begin{itemize}[leftmargin=*]
+\item \textbf{The gate dominates fixed depth on the accuracy/realized-compute plane.} At $\tau{=}0.3$ it reaches 68.4\% (Sokoban) and 51.7\% (NESTful) with about 2.4--2.5 loops per token. That is far above fixed $d{=}2$ (32.1\%, 33.2\%) and $d{=}3$ (62.8\%, 47.9\%). Episode success drops by at most 1.9\pp\ (NESTful $\tau{=}0.3$). Per-token adaptivity is valuable. A likely mechanism is that format and boilerplate tokens exit early while the decision token gets all four loops.
+\item \textbf{But the gate does not spend depth where depth is needed.} Realized loops are almost identical across turn types (Sokoban 2.50--2.65, NESTful 2.34--2.40 at $\tau{=}0.3$). They are also flat across oracle depth: on Sokoban 2.51--2.56 loops whether $d^*{=}1$ or $d^*{=}4$ (Spearman $\rho{=}0.09$). The NESTful correlation is weak but positive ($\rho{=}0.35$ at $\tau{=}0.3$).
+\item \textbf{Caveat.} Under HF all loops still run, and later tokens attend to full-depth KV caches of earlier tokens. Realized loops are therefore an optimistic proxy for a real early-exit implementation, and no FLOPs or latency are saved.
+\end{itemize}
+This is the opening for RQ3. A confidence-based token gate already gives large savings, but it is blind to turn-level need. A turn-aware controller should be able to cut depth further on routine turns (which saturate at $d{\approx}3$) and keep $d{=}4$ for planning and dependency turns.
+
+% =====================================================================
+\section{What this answers for H1}
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{l l X}
+\toprule
+& \textbf{Verdict} & \textbf{Evidence} \\
+\midrule
+P1 routine correct at $d{=}1$ & \textcolor{warnc}{\textbf{Refuted}} & Routine accuracy at $d{=}1$ is 23.6\% on Sokoban (= chance) and 2.7\% on NESTful. \\
+P2 hard gain $>$ routine gain & \textcolor{verdict}{\textbf{Mixed}} & Sokoban +14.3\pp\ (CI excludes 0). NESTful $-$18.3\pp\ for $d1\to4$, +6.3\pp\ for $d2\to4$. \\
+P3 gain concentrated in a minority & \textcolor{warnc}{\textbf{Refuted}} & Max concentration ratio is 1.5. Every type except Sokoban recovery gains $\ge$31\pp. \\
+P4 recovery benefits & \textcolor{warnc}{\textbf{Refuted}} & Sokoban recovery is at chance at every depth. NESTful recovery has the smallest gain (+31\pp). \\
+Marginal step $d3\to4$ & \textcolor{okc}{\textbf{Supported}} & Planning and dependency still gain (+3.5 to +12.7\pp). Routine is flat or negative. \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{keybox}{Refined hypothesis for the rest of the project (H1$'$)}
+For an SFT'd looped model, a minimum depth ($d{\approx}2$--$3$) is needed on \emph{all} turns just to obtain a functioning policy. Beyond that threshold, the \emph{remaining} benefit of depth concentrates on planning and dependency turns (multi-step lookahead, pushes, reference binding). Routine turns saturate at $d{\approx}3$. Recovery turns are limited by training data, not by compute.
+\end{keybox}
+
+\paragraph{Gate G3.} \textbf{Pass.} Depth changes per-turn accuracy by about 45\pp\ and episode success by 31--48\pp, so RQ3 is justified. The case for RQ3 rests on the marginal ($d\ge2$) structure and on the gate's turn-blindness, not on the original minority-of-turns story.
+
+% =====================================================================
+\section{Limitations}
+\begin{enumerate}[leftmargin=*]
+\item \textbf{Off-distribution depths.} The LoRA adapter was trained only at $d{=}4$. Low-depth collapse is partly ``the adapter was never trained here'' rather than an intrinsic property of shallow recurrence. A depth-randomized SFT would likely raise $d{=}1$/$d{=}2$ substantially and could change the H1 picture. This is the most important confound.
+\item \textbf{Chance-level baselines dominate low depths.} Without the chance correction, Sokoban $d{=}1$ numbers (and the original report's ``$d{=}1$ best at recovery'') are misleading. All $d{=}1$-anchored contrasts inherit this.
+\item \textbf{Strict single-reference checker on NESTful.} Only the gold call order is accepted. Independent calls issued in a different valid order count as errors (part of the 14--18\% ``skips ahead''). Accuracy is therefore a lower bound, and planning/dependency may be penalized more than routine.
+\item \textbf{Turn-type taxonomy is coarse and env-specific.} ``Dependency'' means a push on Sokoban but reference-passing on NESTful. The labeler's priority rules mean early pushes are labeled planning. ``Routine'' on NESTful includes final-answer copying, which is exactly the behaviour $d{=}1$ lacks.
+\item \textbf{Recovery construction.} Sokoban mistakes are single valid non-optimal moves with no feedback. NESTful mistakes return \texttt{status: ok}. Both are subtle by design, and results may differ for explicit errors (invalid move, tool exception).
+\item \textbf{Single model pair, single seed, greedy decoding.} One SFT run per model. Non-monotonicity and latching may be checkpoint-specific. There is no sampling-based variance.
+\item \textbf{Gate accounting is optimistic} (all loops executed, full-depth KV available). Realized loops are measured only on generated tokens, with full-depth prefill.
+\item \textbf{FLOPs are analytical estimates} ($2N$ per token per loop), and latency is HF on an A100 without optimization. Neither is a deployment measurement.
+\item \textbf{Eval B uses reference-path states}, which are easier and more on-distribution than states the agent visits itself. Eval A per-turn accuracy on own trajectories is lower (e.g.\ Sokoban-easy $d{=}4$: 40.2\% over all turns, with 9\% on the many self-induced recovery turns).
+\item Logit-lens per loop (spec \S6.2) was not run, so we cannot yet say \emph{at which loop} the decision settles per turn type.
+\end{enumerate}
+
+% =====================================================================
+\section{Recommendations}
+\begin{itemize}[leftmargin=*]
+\item \textbf{RQ3 labels:} do not use the raw minimum-depth oracle on Sokoban. Use the \emph{stable} label (smallest $d$ correct at all higher depths), or restrict the label space to $d\in\{2,3,4\}$. Down-weight states with $|\text{opt}|/4$ chance hits.
+\item \textbf{Controller prior:} route routine turns to $d{=}3$ and planning/dependency turns to $d{=}4$. Compare against the $\tau{=}0.3$ gate, which is the strong baseline to beat on realized loops.
+\item \textbf{Re-run RQ1 on a depth-randomized SFT checkpoint} (or the RQ2 best checkpoint, v2 labels) before drawing architectural conclusions about shallow recurrence.
+\item \textbf{Fix recovery with data, not depth:} add more recovery demonstrations, including ``undo'' moves and re-issued NESTful calls after wrong outputs, before measuring depth effects on recovery again.
+\item \textbf{Checker:} add an order-insensitive NESTful variant (accept any gold call whose dependencies are satisfied) as a secondary metric.
+\item Run the logit-lens analysis (\S6.2) on the 200-state sample to localize the loop at which Sokoban pushes and NESTful argument binding settle.
+\end{itemize}
+
+% =====================================================================
+\section{Reproducibility}
+All numbers in this report are produced from the committed results plus the raw Eval~B log:
+\begin{verbatim}
+# 1. solver optimal-move sets + NESTful gold chains (alc env; vendor paths may point elsewhere)
+RAGEN_ROOT=<RAGEN checkout> PYTHONPATH=. python \
+  experiments/rq1_depth_sweep/analysis/annotate_states.py \
+  --nestful-data <NESTFUL>/data_v2/nestful_data.jsonl
+# -> results/rq1_state_annotations.jsonl
+
+# 2. figures, tables, numbers.json, qualitative_examples.json (pandas + matplotlib)
+python experiments/rq1_depth_sweep/analysis/make_detailed_analysis.py
+# -> report_detailed/{figures,tables,numbers.json,qualitative_examples.json}
+
+# 3. compile
+cd experiments/rq1_depth_sweep/report_detailed && tectonic rq1_depth_sweep_report_detailed.tex
+\end{verbatim}
+Inputs: \texttt{outputs/rq1\_depth\_sweep/rq1\_turns.jsonl}, \texttt{eval\_b\_states.jsonl}, \texttt{results/episode\_summary.csv}, \texttt{results/eval\_a\_*.json}, \texttt{results/gate\_summary.csv}. Bootstrap: 2000 instance-cluster resamples, seed 0. The original sweep commands are in \texttt{experiments/rq1\_depth\_sweep/README.md} \S8.
+
+\appendix
+\section{Additional tables}
+\begin{table}[H]\centering\small
+\input{tables/rq1_official_nestful}
+\caption{Official NESTful (one-shot JSON array; separate metric family).}
+\end{table}
+\begin{table}[H]\centering\small
+\input{tables/rq1_nonmonotonic}
+\caption{Non-monotonic depth effects (from \texttt{results/rq1\_nonmonotonic.csv}).}
+\end{table}
+\begin{table}[H]\centering\scriptsize
+\input{tables/rq1_deviations}
+\caption{Planned vs done (\texttt{results/deviations.yaml}).}
+\end{table}
+
+\end{document}

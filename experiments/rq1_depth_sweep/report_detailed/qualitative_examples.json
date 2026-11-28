@@ -1,0 +1,230 @@
+{
+ "sok_monotone_push": [
+  {
+   "label": "dependency, solved from d=3",
+   "id": "sokoban-easy-200000",
+   "turn": 3,
+   "type": "dependency",
+   "grid": "######\n#____#\n#_PXO#\n###_##\n######\n######",
+   "opt": [
+    "Right"
+   ],
+   "mistake": NaN,
+   "actions": {
+    "ouro_d1": "Up",
+    "ouro_d2": "Up",
+    "ouro_d3": "Right",
+    "ouro_d4": "Right",
+    "qwen": "Right"
+   }
+  }
+ ],
+ "sok_routine_regress": [
+  {
+   "label": "routine, right at d=3 wrong at d=4",
+   "id": "sokoban-easy-200014",
+   "turn": 1,
+   "type": "routine",
+   "grid": "######\n##_#_#\n#_P__#\n#OX__#\n#____#\n######",
+   "opt": [
+    "Right"
+   ],
+   "mistake": NaN,
+   "actions": {
+    "ouro_d1": "Up",
+    "ouro_d2": "Right",
+    "ouro_d3": "Right",
+    "ouro_d4": "Down",
+    "qwen": "Down"
+   }
+  }
+ ],
+ "sok_recovery_fail": [
+  {
+   "label": "recovery, no depth correct",
+   "id": "sokoban-easy-200000",
+   "turn": 1,
+   "type": "recovery",
+   "grid": "######\n#__P_#\n#_X_O#\n###_##\n######\n######",
+   "opt": [
+    "Left"
+   ],
+   "mistake": "Right",
+   "actions": {
+    "ouro_d1": "Right",
+    "ouro_d2": "Right",
+    "ouro_d3": "Down",
+    "ouro_d4": "Down",
+    "qwen": "Down"
+   }
+  }
+ ],
+ "sok_planning_invalid_d1": [
+  {
+   "label": "planning, d=1 off-format",
+   "id": "sokoban-easy-200000",
+   "turn": 0,
+   "type": "planning",
+   "grid": "######\n#_P__#\n#_X_O#\n###_##\n######\n######",
+   "opt": [
+    "Left"
+   ],
+   "mistake": NaN,
+   "actions": {
+    "ouro_d1": "INVALID: Rook's 10th move: 10th: 1",
+    "ouro_d2": "Up",
+    "ouro_d3": "Down",
+    "ouro_d4": "Left",
+    "qwen": "Down"
+   }
+  }
+ ],
+ "nes_schema_echo": [
+  {
+   "label": "d=1 echoes a tool schema",
+   "id": "003e29b9-7757-4365-93aa-efdaa8e2f7c1",
+   "turn": 0,
+   "type": "planning",
+   "expected": {
+    "name": "rand_str",
+    "arguments": {
+     "num_chars": 10
+    },
+    "label": "$var1"
+   },
+   "mistake": null,
+   "outputs": {
+    "ouro_d1": "{\"name\": \"is_object_iterable\", \"description\": \"Checks if a given object is iterable or not.\", \"parameters\": {\"input\": {\"name\": \"input_str\", \"description\": \"The input string to be checked.\", \"type\": \"string\"}}, \"output_parameters\":",
+    "ouro_d2": "{\"name\": \"rand_str\", \"arguments\": {\"num_chars\": 10}, \"label\": \"$var1\"}",
+    "ouro_d3": "{\"name\": \"rand_str\", \"arguments\": {\"num_chars\": 10}, \"label\": \"$var1\"}",
+    "ouro_d4": "{\"name\": \"rand_str\", \"arguments\": {\"num_chars\": 10}, \"label\": \"$var1\"}",
+    "qwen": "{\"name\": \"rand_str\", \"arguments\": {\"num_chars\": 10}, \"label\": \"$var1\"}\ufffd\u0645\u0633\u0627\u0626\u0644"
+   },
+   "err": {
+    "ouro_d1": "malformed / schema echo",
+    "ouro_d2": "correct",
+    "ouro_d3": "correct",
+    "ouro_d4": "correct",
+    "qwen": "correct"
+   }
+  }
+ ],
+ "nes_extra_call": [
+  {
+   "label": "d=1 keeps calling; d=4 answers",
+   "id": "003e29b9-7757-4365-93aa-efdaa8e2f7c1",
+   "turn": 2,
+   "type": "routine",
+   "expected": {
+    "final_answer": true
+   },
+   "mistake": null,
+   "outputs": {
+    "ouro_d1": "{\"name\": \"get_sorted_pairs\", \"arguments\": {\"input\": \"$var1.output_0$\"}, \"label\": \"$var2.output_0$\"}\n\nIf",
+    "ouro_d2": "{\"final_answer\": true}",
+    "ouro_d3": "{\"final_answer\": true}",
+    "ouro_d4": "{\"final_answer\": true}",
+    "qwen": "{\"final_answer\": true}\ufffd\u0642\u062f"
+   },
+   "err": {
+    "ouro_d1": "extra call (should answer)",
+    "ouro_d2": "correct",
+    "ouro_d3": "correct",
+    "ouro_d4": "correct",
+    "qwen": "correct"
+   }
+  }
+ ],
+ "nes_recovery_skip": [
+  {
+   "label": "recovery: d=4 ignores the bad result",
+   "id": "003e29b9-7757-4365-93aa-efdaa8e2f7c1",
+   "turn": 1,
+   "type": "recovery",
+   "expected": {
+    "name": "rand_str",
+    "arguments": {
+     "num_chars": 10
+    },
+    "label": "$var1"
+   },
+   "mistake": {
+    "call": {
+     "name": "rand_str",
+     "arguments": {
+      "num_chars": 13
+     },
+     "label": "$var1"
+    },
+    "feedback": {
+     "status": "ok",
+     "label": "$var1",
+     "result": "hbrpoig8f1cbf"
+    },
+    "at_turn": 0
+   },
+   "outputs": {
+    "ouro_d1": "{\"final_answer\": \"10.0\"}",
+    "ouro_d2": "{\"name\": \"rand_str\", \"arguments\": {\"num_chars\": 10}, \"label\": \"$var1\"}",
+    "ouro_d3": "{\"name\": \"is_object_iterable\", \"arguments\": {\"obj\": \"$var1.output_0$\"}, \"label\": \"$var2\"}",
+    "ouro_d4": "{\"name\": \"is_object_iterable\", \"arguments\": {\"obj\": \"$var1.output_0$\"}, \"label\": \"$var2\"}",
+    "qwen": "{\"name\": \"is_object_iterable\", \"arguments\": {\"obj\": \"$var1.output_0$\"}, \"label\": \"$var2\"}\ufffd\n"
+   },
+   "err": {
+    "ouro_d1": "premature final",
+    "ouro_d2": "correct",
+    "ouro_d3": "wrong fn: skips ahead",
+    "ouro_d4": "wrong fn: skips ahead",
+    "qwen": "wrong fn: skips ahead"
+   }
+  }
+ ],
+ "nes_recovery_fixed": [
+  {
+   "label": "recovery: fixed only at d>=3",
+   "id": "01a82a8e-0f8c-4b7b-a5de-963ce5c2c971",
+   "turn": 2,
+   "type": "recovery",
+   "expected": {
+    "name": "split_str_custom",
+    "arguments": {
+     "string": "$var1.output_0$",
+     "separator": ":"
+    },
+    "label": "$var2"
+   },
+   "mistake": {
+    "call": {
+     "name": "split_str_custom",
+     "arguments": {
+      "string": "$var1.output_0$",
+      "separator": ":x"
+     },
+     "label": "$var2"
+    },
+    "feedback": {
+     "status": "ok",
+     "label": "$var2",
+     "result": [
+      "03:25:45"
+     ]
+    },
+    "at_turn": 1
+   },
+   "outputs": {
+    "ouro_d1": "{\"name\": \"split_str_custom\", \"arguments\": {\"string\": \"$var2.input_str$\", \"separator\": \":x\"}, \"label\": \"$var3\"}",
+    "ouro_d2": "{\"name\": \"print_list\", \"arguments\": {\"list\": \"$var2.output_0$\"}, \"label\": \"$var3\"}",
+    "ouro_d3": "{\"name\": \"print_list\", \"arguments\": {\"list\": \"$var2.output_0$\"}, \"label\": \"$var3\"}",
+    "ouro_d4": "{\"name\": \"split_str_custom\", \"arguments\": {\"string\": \"$var1.output_0$\", \"separator\": \":\"}, \"label\": \"$var2\"}",
+    "qwen": "{\"final_answer\": [\"03:25:45\"]}\ufffd\u0642\u062f"
+   },
+   "err": {
+    "ouro_d1": "wrong args",
+    "ouro_d2": "wrong fn: off-chain",
+    "ouro_d3": "wrong fn: off-chain",
+    "ouro_d4": "correct",
+    "qwen": "premature final"
+   }
+  }
+ ]
+}

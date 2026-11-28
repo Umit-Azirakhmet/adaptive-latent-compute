@@ -1,0 +1,16 @@
+\begin{tabular}{l ccccc}
+\toprule
+Outcome (all NESTful Eval B turns) & $d{=}1$ & $d{=}2$ & $d{=}3$ & $d{=}4$ & Qwen \\
+\midrule
+correct & 2.8 & 33.2 & 47.9 & 51.6 & 44.2 \\
+wrong args & 13.5 & 19.2 & 14.6 & 13.8 & 15.2 \\
+wrong fn: skips ahead & 16.0 & 23.1 & 20.7 & 20.1 & 21.2 \\
+wrong fn: other gold fn & 11.3 & 6.7 & 4.8 & 3.9 & 4.7 \\
+wrong fn: off-chain & 10.4 & 6.0 & 3.3 & 2.9 & 3.3 \\
+premature final & 14.3 & 5.5 & 4.8 & 3.3 & 8.3 \\
+extra call (should answer) & 13.9 & 3.1 & 0.9 & 1.0 & 2.1 \\
+malformed / schema echo & 9.2 & 0.0 & 0.0 & 0.0 & 0.5 \\
+invalid format & 8.5 & 3.1 & 2.9 & 3.3 & 0.4 \\
+other & 0.0 & 0.2 & 0.1 & 0.1 & 0.2 \\
+\bottomrule
+\end{tabular}

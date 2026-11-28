@@ -1,0 +1,18 @@
+\begin{tabular}{ll cc cc}
+\toprule
+ & & \multicolumn{2}{c}{Eval A (episodes)} & \multicolumn{2}{c}{Eval B (per turn)} \\
+\cmidrule(lr){3-4}\cmidrule(lr){5-6}
+Env & $\tau$ & Succ.\,\% & $C_{\text{compute}}$ & Acc.\,\% & loops/token \\
+\midrule
+Sokoban & 0.3 & 31.2 & 0.636 & 68.4 & 2.53 \\
+Sokoban & 0.5 & 31.3 & 0.755 & 68.6 & 3.02 \\
+Sokoban & 0.7 & 31.3 & 0.864 & 68.6 & 3.43 \\
+Sokoban & 0.9 & 31.3 & 1.000 & 68.6 & 4.00 \\
+ & fixed $d{=}4$ & 31.3 & 1.000 & 68.6 & 4.00 \\ \midrule
+NESTful & 0.3 & 45.8 & 0.581 & 51.7 & 2.37 \\
+NESTful & 0.5 & 47.4 & 0.745 & 51.7 & 2.99 \\
+NESTful & 0.7 & 47.7 & 0.889 & 51.7 & 3.54 \\
+NESTful & 0.9 & 47.7 & 1.000 & 51.6 & 4.00 \\
+ & fixed $d{=}4$ & 47.7 & 1.000 & 51.6 & 4.00 \\
+\bottomrule
+\end{tabular}
