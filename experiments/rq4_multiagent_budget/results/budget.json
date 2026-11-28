@@ -1,0 +1,11 @@
+{
+  "B": 876.0,
+  "n_episodes": 96,
+  "cost_quantiles": [
+    512.0,
+    876.0,
+    1096.0
+  ],
+  "success": 0.020833333333333332,
+  "condition": "P2/E2/V2, no cap, val tune boards"
+}
