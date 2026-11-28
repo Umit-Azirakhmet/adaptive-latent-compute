@@ -132,8 +132,22 @@ def rq4_learned_steps() -> List[Step]:
                                             "--conditions", f"team:ctrl:{best}"]])]
 
 
+def rq4_ablation_steps() -> List[Step]:
+    """RQ4 role-backbone ablation (Akash, 2026-11-27): role probe of the base and RL models, then teams with a base-model
+    planner/validator and a base / SFT / RL executor (all d=3, no budget cap), an all-SFT team at the same depths, and
+    single agents at d=3 (base, RL) on the 300 test boards."""
+    S4 = "experiments/rq4_multiagent_budget/scripts"
+    conds = ["team:P3E3V3@P=base,E=base,V=base", "team:P3E3V3@P=base,E=sft,V=base", "team:P3E3V3@P=base,E=rl,V=base",
+             "team:P3E3V3", "single:d3@E=base", "single:d3@E=rl", "single:d3"]
+    return [Step("rq4_probe_base", "L", [[PY, f"{S4}/probe_roles.py", "--policy", "ouro_base"]]),
+            Step("rq4_probe_rl", "L", [[PY, f"{S4}/probe_roles.py", "--policy", "rl/rq22_ouro_grpo_sokoban_curriculum_s0"]]),
+            Step("rq4_ablation_conditions", "L", [[PY, f"{S4}/eval_team.py", "episodes", "--split", "test", "--per-diff", "100",
+                                                   "--budget", "none", "--tag", "ablation", "--conditions", *conds]])]
+
+
 STEP_SETS = {"main": default_steps, "sweep_sokoban": lambda: sweep_steps("sokoban", ["0.1", "0.3"]),
-             "next": next_steps, "night": night_steps, "rq4_fixed": rq4_fixed_steps, "rq4_learned": rq4_learned_steps}
+             "next": next_steps, "night": night_steps, "rq4_fixed": rq4_fixed_steps, "rq4_learned": rq4_learned_steps,
+             "rq4_ablation": rq4_ablation_steps}
 
 
 class Pipeline:

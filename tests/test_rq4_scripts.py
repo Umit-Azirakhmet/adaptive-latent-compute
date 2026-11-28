@@ -14,16 +14,20 @@ import eval_team as ET  # noqa: E402
 def test_parse_conditions(tmp_path):
     from alc.controller.policy import DepthPolicyNet, save_controller
 
-    name, cfg, pol = ET.parse_condition("team:P3E1V3")
-    assert name == "team_P3E1V3" and cfg == {} and pol().depths == {"planner": 3, "executor": 1, "validator": 3}
-    name, cfg, pol = ET.parse_condition("noval:P3E1")
+    name, cfg, pol, bb = ET.parse_condition("team:P3E1V3")
+    assert name == "team_P3E1V3" and cfg == {} and bb == {} and pol().depths == {"planner": 3, "executor": 1, "validator": 3}
+    name, cfg, pol, bb = ET.parse_condition("noval:P3E1")
     assert cfg == {"validator": False} and pol().depths == {"planner": 3, "executor": 1}
-    name, cfg, pol = ET.parse_condition("single:d2")
+    name, cfg, pol, bb = ET.parse_condition("single:d2")
     assert cfg["executor_role"] == "single" and pol().choose_roles(["single"]).tolist() == [2]
     p = save_controller(tmp_path / "c.pt", DepthPolicyNet(hidden_size=8), {})
-    name, cfg, pol = ET.parse_condition(f"team:ctrl:{p}")
+    name, cfg, pol, bb = ET.parse_condition(f"team:ctrl:{p}")
     assert name == "team_ctrl_c" and pol().mode == "argmax"
-    for bad in ("team:P3E1", "noval:P3E1V2", "x:d2", "single:d5"):
+    name, cfg, pol, bb = ET.parse_condition("team:P3E3V3@P=base,E=rl,V=base")
+    assert name == "team_P3E3V3_Pbase_Erl_Vbase" and bb == {"planner": "base", "executor": "rl", "validator": "base", "single": "rl"}
+    name, cfg, pol, bb = ET.parse_condition("single:d3@E=base")
+    assert name == "single_d3_Ebase" and bb["single"] == "base"
+    for bad in ("team:P3E1", "noval:P3E1V2", "x:d2", "single:d5", "team:P3E3V3@P=qwen", "team:P3E3V3@X=base"):
         with pytest.raises(ValueError):
             ET.parse_condition(bad)
 

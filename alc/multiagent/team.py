@@ -106,11 +106,17 @@ def _plan_quality(env: Any, plan: Sequence[str]) -> Dict[str, Any]:
 class TeamRunner:
     def __init__(self, engine: Any, policy: Any, cfg: TeamConfig, *, batch_size: int = 64,
                  max_batch_tokens: Optional[int] = 16384, feat_batch_size: int = 16, store_features: bool = False,
-                 reuse_loop1: bool = True) -> None:
+                 reuse_loop1: bool = True, engines: Optional[Dict[str, Any]] = None) -> None:
+        """``engines``: optional backbone per role (e.g. base model for planner/validator, RL model for the executor);
+        roles not listed use ``engine``."""
         self.engine, self.policy, self.cfg = engine, policy, cfg
+        self.engines = dict(engines or {})
         self.batch_size, self.max_batch_tokens, self.feat_batch_size = batch_size, max_batch_tokens, feat_batch_size
         self.store_features, self.reuse_loop1 = store_features, reuse_loop1
         self.controller = getattr(policy, "needs_features", False)
+
+    def eng(self, role: str) -> Any:
+        return self.engines.get(role, self.engine)
 
     # ------------------------------------------------------------------ depth choice
     def _budget_frac(self, st: _EnvState) -> float:
@@ -126,8 +132,9 @@ class TeamRunner:
                          role=np.array([R.ROLES[r] for r in roles], np.int64))
 
     def _gen(self, ctxs: List[Any], roles: List[str], sts: List[_EnvState], tidx: List[int], gen) -> Tuple[List[SampledAction], List[Dict[str, Any]]]:
-        """Generate one output per row at the row's depth. Returns (actions, per-row meta)."""
+        """Generate one output per row at the row's depth (all rows share one role). Returns (actions, per-row meta)."""
         n = len(ctxs)
+        engine = self.eng(roles[0]) if roles else self.engine
         meta: List[Dict[str, Any]] = [dict() for _ in range(n)]
         forced = [self._forced(s) for s in sts]
         if self.controller and self.reuse_loop1 and getattr(self.policy, "reuse_ok", False):
@@ -144,13 +151,13 @@ class TeamRunner:
                         d[k] = 1
                 return d
 
-            acts, _, depths = sample_actions_reuse(self.engine, ctxs, gen, choose, batch_size=self.batch_size,
+            acts, _, depths = sample_actions_reuse(engine, ctxs, gen, choose, batch_size=self.batch_size,
                                                    max_batch_tokens=self.max_batch_tokens)
             for r in range(n):
                 meta[r].update(depth=int(depths[r]), forced=forced[r], flops_ctrl=0.0, loop1_reused=True)
             return list(acts), meta
         if self.controller:
-            f = loop1_features(self.engine, ctxs, batch_size=self.feat_batch_size)
+            f = loop1_features(engine, ctxs, batch_size=self.feat_batch_size)
             ch = self.policy.choose(self._batch(f, roles, sts, tidx))
             depths = np.asarray(ch.depths, np.int64).copy()
             for r in range(n):
@@ -171,7 +178,7 @@ class TeamRunner:
         for r, d in enumerate(depths.tolist()):
             groups[d].append(r)
         for d, rows in sorted(groups.items()):
-            acts = sample_actions(self.engine, [ctxs[r] for r in rows], gen, depth=d, batch_size=self.batch_size,
+            acts = sample_actions(engine, [ctxs[r] for r in rows], gen, depth=d, batch_size=self.batch_size,
                                   batched=True, max_batch_tokens=self.max_batch_tokens)
             for r, a in zip(rows, acts):
                 out[r] = a
@@ -180,10 +187,11 @@ class TeamRunner:
     def _score(self, ctxs: List[Any], sts: List[_EnvState], tidx: List[int]) -> Tuple[List[str], List[Dict[str, Any]]]:
         """Validator verdicts by forced choice between APPROVE/REJECT log-probabilities at each row's depth."""
         n = len(ctxs)
+        engine = self.eng("validator")
         forced = [self._forced(s) for s in sts]
         meta: List[Dict[str, Any]] = [dict() for _ in range(n)]
         if self.controller:
-            f = loop1_features(self.engine, ctxs, batch_size=self.feat_batch_size)
+            f = loop1_features(engine, ctxs, batch_size=self.feat_batch_size)
             ch = self.policy.choose(self._batch(f, ["validator"] * n, sts, tidx))
             depths = np.asarray(ch.depths, np.int64).copy()
             for r in range(n):
@@ -205,16 +213,16 @@ class TeamRunner:
         for d, rows in sorted(groups.items()):
             for k in range(0, len(rows), self.batch_size):
                 sub = rows[k:k + self.batch_size]
-                res = self.engine.logprobs_batch([ctxs[r] for r in sub for _ in conts], [c for _ in sub for c in conts], depth=d)
+                res = engine.logprobs_batch([ctxs[r] for r in sub for _ in conts], [c for _ in sub for c in conts], depth=d)
                 for i, r in enumerate(sub):
                     lp = [float(res[2 * i + j].token_logprobs.sum()) for j in range(len(conts))]
                     j = int(np.argmax(lp))
-                    p_len = len(self.engine.encode_prompt(ctxs[r]))
+                    p_len = len(engine.encode_prompt(ctxs[r]))
                     lens = [len(res[2 * i + jj].action_ids) for jj in range(len(conts))]
                     verdicts[r] = R.VERDICTS[j]
                     meta[r].update(depth=d, forced=forced[r], verdict_logprobs=lp, prompt_tokens=p_len,
                                    generated_tokens=lens[j], loop1_reused=False,
-                                   flops_gen=float(sum(self.engine.estimate_flops(p_len, L, d) for L in lens)))
+                                   flops_gen=float(sum(engine.estimate_flops(p_len, L, d) for L in lens)))
         return verdicts, meta
 
     # ------------------------------------------------------------------ bookkeeping
@@ -328,6 +336,8 @@ class TeamRunner:
                                "optimal_len": env.optimal_len, "R_task": float(r_task), **comp,
                                "moves": len(st.executed), "validator": st.validator, "plans": st.plans,
                                "retries": st.retries, "budget": self.cfg.budget, "budget_left": st.budget_left,
+                               "backbones": {r: getattr(self.eng(r), "name", None)
+                                             for r in ("planner", "executor", "validator", "single")},
                                "budget_exhausted_at": st.budget_exhausted_at,
                                "actions": [t.action_text for t in st.executed],
                                "turn_types": [t.info.get("turn_type") for t in st.executed],
@@ -342,7 +352,7 @@ def team_record(ep: Episode, *, policy: str, step: Optional[int] = None) -> Dict
     """Compact JSON row of a team episode (no tensors)."""
     keys = ("C_compute", "tokens_gen", "tokens_prefill", "mean_depth_token", "mean_depth_turn", "flops_gen", "flops_ctrl",
             "flops_total", "R_task", "difficulty", "seed", "env", "optimal_len", "max_turns", "moves", "retries", "budget",
-            "budget_left", "budget_exhausted_at", "actions", "turn_types", "correct", "valid", "validator", "plans")
+            "budget_left", "budget_exhausted_at", "backbones", "actions", "turn_types", "correct", "valid", "validator", "plans")
     roles = [t.meta["role"] for t in ep.turns]
     return {"policy": policy, "step": step, "instance_id": ep.instance_id, "solved": bool(ep.success), "reward": ep.reward,
             **{k: ep.meta.get(k) for k in keys},

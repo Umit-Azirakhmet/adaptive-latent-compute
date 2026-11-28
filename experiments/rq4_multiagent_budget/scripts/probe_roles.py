@@ -7,7 +7,7 @@
   legal non-optimal move, else a wall bump), each judged at d = 1..4 by forced choice (APPROVE vs REJECT).
 * Planner: its plan at d = 1..4: parse rate, length, first move optimal, optimal-prefix length.
 Reference: the single-move accuracy of the same states at each depth (val labels).
-Writes ``results/probe_validator.csv``, ``results/probe_planner.csv`` and raw rows to ``<outputs>/rq4_multiagent_budget/probe/``.
+Writes ``results/probe_validator_<tag>.csv``, ``results/probe_planner_<tag>.csv`` (tag: base / sft / rl) and raw rows to ``<outputs>/rq4_multiagent_budget/probe/``.
 """
 
 from __future__ import annotations
@@ -89,8 +89,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     ap.add_argument("--policy", default="ouro_sft")
     ap.add_argument("--device", default=None)
     ap.add_argument("--batch-size", type=int, default=32)
+    ap.add_argument("--tag", default=None, help="name of the outputs (default: base / sft / rl from --policy)")
     ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args(argv)
+    tag = a.tag or {"ouro_base": "base", "ouro_sft": "sft"}.get(a.policy, "rl" if a.policy.startswith("rl/") else Path(a.policy).name)
     states = pick_states(a.per_diff)
     envs = [rebuild(s) for s in states]
     cands = [candidates(t) for t in envs]
@@ -138,10 +140,10 @@ def main(argv: Optional[List[str]] = None) -> int:
             prows.append({"depth": d, "state_hash": states[i]["state_hash"], "difficulty": states[i]["difficulty"], "text": o.text,
                           "plan": plan, **_plan_quality(envs[i], plan), "single_move_correct": bool(states[i]["correct_at_depth"][d - 1])})
         print(f"d={d} done, {time.time() - t0:.0f}s", flush=True)
-    (od / "validator.jsonl").write_text("".join(json.dumps(r) + "\n" for r in vrows))
-    (od / "planner.jsonl").write_text("".join(json.dumps(r) + "\n" for r in prows))
+    (od / f"validator_{tag}.jsonl").write_text("".join(json.dumps(r) + "\n" for r in vrows))
+    (od / f"planner_{tag}.jsonl").write_text("".join(json.dumps(r) + "\n" for r in prows))
     RESULTS.mkdir(parents=True, exist_ok=True)
-    with open(RESULTS / "probe_validator.csv", "w", newline="") as f:
+    with open(RESULTS / f"probe_validator_{tag}.csv", "w", newline="") as f:
         w = csv.writer(f)
         w.writerow(["depth", "n_states", "approve_good", "reject_bad", "reject_deadlock", "reject_non_optimal", "reject_bump",
                     "balanced_accuracy", "reject_rate"])
@@ -154,7 +156,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             w.writerow([d, len(g), f"{ag:.3f}", f"{rb:.3f}"] +
                        [f"{rate([r for r in b if r['bad_kind'] == k], 'REJECT'):.3f}" for k in ("deadlock", "non_optimal", "bump")] +
                        [f"{(ag + rb) / 2:.3f}", f"{rate(R_, 'REJECT'):.3f}"])
-    with open(RESULTS / "probe_planner.csv", "w", newline="") as f:
+    with open(RESULTS / f"probe_planner_{tag}.csv", "w", newline="") as f:
         w = csv.writer(f)
         w.writerow(["depth", "n_states", "parse_rate", "mean_len", "first_ok", "mean_optimal_prefix", "single_move_acc"])
         for d in a.depths:
@@ -162,8 +164,8 @@ def main(argv: Optional[List[str]] = None) -> int:
             w.writerow([d, len(P), f"{sum(r['len'] > 0 for r in P) / len(P):.3f}", f"{sum(r['len'] for r in P) / len(P):.2f}",
                         f"{sum(r['first_ok'] for r in P) / len(P):.3f}", f"{sum(r['optimal_prefix'] for r in P) / len(P):.2f}",
                         f"{sum(r['single_move_correct'] for r in P) / len(P):.3f}"])
-    print((RESULTS / "probe_validator.csv").read_text())
-    print((RESULTS / "probe_planner.csv").read_text())
+    print((RESULTS / f"probe_validator_{tag}.csv").read_text())
+    print((RESULTS / f"probe_planner_{tag}.csv").read_text())
     return 0
 
 

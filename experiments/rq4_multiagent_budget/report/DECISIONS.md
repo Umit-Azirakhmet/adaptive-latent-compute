@@ -43,3 +43,16 @@ few steps, a reduced test set.
   chance; role SFT (`ouro_team`) would be needed for a team to help. The fixed conditions are still run to document
   team vs single agent at matched compute (spec §8: "a valid negative finding, with validator precision as the
   diagnosis").
+
+## M5. Role-backbone ablation (Akash, 2026-11-27)
+- Question: is the team's failure caused by the SFT backbone's narrowing (trained only for board → move), and how do the
+  base, SFT and RL backbones behave as executor when the planner/validator are the base model?
+- **Probe** of the base model (`ouro_base`) and the RL model (`rl/rq22_ouro_grpo_sokoban_curriculum_s0`, GRPO, the best
+  RQ2 Ouro checkpoint on val) with the same 300 val states as the SFT probe (M4).
+- **Teams** on the 300 test boards with the planner and validator = base model and the executor = base / SFT / RL; all
+  roles at d = 3; plus the all-SFT team at the same depths, and single agents at d = 3 for each backbone.
+- **No budget cap** in the ablation (`--budget none`): it measures what each backbone combination can do; compute is
+  reported. Results are kept apart from the capped conditions (`--tag ablation`: own episode folder and CSV).
+- Each backbone is a separate engine in one process (`eval_team.engine_for`); `TeamRunner(engines={role: engine})`.
+- Known from the common setup (G1, 500 easy val boards): the base model alone solves 0 / 6.0 / 4.8 / 6.2% at d = 1..4,
+  with per-turn accuracy ≈ 3%, so a base executor is expected to fail; it is run for completeness of the grid.

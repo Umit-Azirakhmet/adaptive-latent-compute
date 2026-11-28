@@ -7,7 +7,8 @@
     python .../eval_team.py summarize --split test --per-diff 100
 
 Condition specs: ``team:P{d}E{d}V{d}`` (fixed role depths), ``noval:P{d}E{d}`` (no validator), ``single:d{d}`` (single
-agent, fixed depth), ``{team,noval,single}:ctrl:<controller.pt>`` (learned, argmax). Every condition uses the same budget
+agent, fixed depth), ``{team,noval,single}:ctrl:<controller.pt>`` (learned, argmax). Optional ``@P=base,E=rl,V=base``: backbone
+per role (base / sft / rl); unlisted roles use ``--policy`` (default ouro_sft). Every condition uses the same budget
 B (``results/budget.json``; ``--budget none`` disables it). Rows: ``<outputs>/rq4_multiagent_budget/episodes/...``
 (DONE markers, resumable); summary: ``results/team_<split>_n<per_diff>_sokoban.csv``.
 """
@@ -31,6 +32,8 @@ sys.path.insert(0, str(ROOT / "experiments/rq3_depth_controller/scripts"))
 RESULTS = ROOT / "experiments/rq4_multiagent_budget/results"
 DIFFS = ("easy", "medium", "hard")
 ROLE_KEYS = {"P": "planner", "E": "executor", "V": "validator"}
+# backbone aliases for the role-backbone ablation (DECISIONS M5)
+BACKBONES = {"base": "ouro_base", "sft": "ouro_sft", "rl": "rl/rq22_ouro_grpo_sokoban_curriculum_s0"}
 
 
 def out_root() -> Path:
@@ -50,8 +53,29 @@ def instances(split: str, diff: str, n: int) -> List[Tuple[int, str]]:
     return [(s, diff) for s in ids[:n]]
 
 
+def parse_backbones(suffix: str) -> Dict[str, str]:
+    """``P=base,E=rl,V=base`` -> {role: backbone alias}; ``E`` maps to the single agent's role too."""
+    out: Dict[str, str] = {}
+    for part in filter(None, suffix.split(",")):
+        k, _, v = part.partition("=")
+        if k not in ROLE_KEYS or v not in BACKBONES:
+            raise ValueError(f"bad backbone assignment {part!r} (roles P/E/V, backbones {sorted(BACKBONES)})")
+        out[ROLE_KEYS[k]] = v
+    return out
+
+
 def parse_condition(spec: str):
-    """-> (name, TeamConfig kwargs (without budget), policy factory)."""
+    """-> (name, TeamConfig kwargs (without budget), policy factory, {role: backbone alias})."""
+    spec, _, bsuffix = spec.partition("@")
+    backbones = parse_backbones(bsuffix)
+    if "executor" in backbones:
+        backbones["single"] = backbones["executor"]
+    tag = "".join(f"_{k}{backbones[r]}" for k, r in ROLE_KEYS.items() if r in backbones)
+    name, cfg, pol = _parse_condition(spec)
+    return name + tag, cfg, pol, backbones
+
+
+def _parse_condition(spec: str):
     from alc.controller.policy import ControllerRule, load_controller
     from alc.multiagent.team import FixedRoleDepths
 
@@ -91,12 +115,26 @@ def load_budget(arg: Optional[str]) -> Optional[float]:
     return float(json.loads(p.read_text())["B"])
 
 
+_ENGINES: Dict[str, Any] = {}
+
+
+def engine_for(alias_or_policy: str, device: Optional[str] = None):
+    """Load each backbone once per process (base / sft / rl alias or a policy name)."""
+    key = BACKBONES.get(alias_or_policy, alias_or_policy)
+    if key not in _ENGINES:
+        from alc.models import load_policy
+
+        _ENGINES[key] = load_policy(key, device=device, depth=4)
+    return _ENGINES[key]
+
+
 def run_cells(eng, spec: str, split: str, per_diff: int, budget: Optional[float], root: Path, *, batch_size: int,
-              max_batch_tokens: int, log=print) -> str:
+              max_batch_tokens: int, log=print, device: Optional[str] = None) -> str:
     from alc.multiagent.team import TeamConfig, TeamRunner, team_record
     from alc.rl.rollout import EnvPool, make_env_factory
 
-    name, cfgkw, pol = parse_condition(spec)
+    name, cfgkw, pol, backbones = parse_condition(spec)
+    engines = {role: engine_for(alias, device) for role, alias in backbones.items()}
     cell = root / name
     cell.mkdir(parents=True, exist_ok=True)
     pool = EnvPool(make_env_factory("sokoban"))
@@ -104,14 +142,16 @@ def run_cells(eng, spec: str, split: str, per_diff: int, budget: Optional[float]
         if (cell / f"sokoban_{d}.DONE").exists():
             continue
         t0 = time.time()
-        runner = TeamRunner(eng, pol(), TeamConfig(budget=budget, **cfgkw), batch_size=batch_size, max_batch_tokens=max_batch_tokens)
+        runner = TeamRunner(eng, pol(), TeamConfig(budget=budget, **cfgkw), batch_size=batch_size, max_batch_tokens=max_batch_tokens,
+                            engines=engines)
         eps = runner.run(pool, instances(split, d, per_diff))
         with open(cell / f"sokoban_{d}.jsonl", "w") as f:
             for ep in eps:
                 f.write(json.dumps(team_record(ep, policy=name), default=str) + "\n")
         (cell / f"sokoban_{d}.DONE").write_text(f"{len(eps)} episodes in {time.time() - t0:.0f}s\n")
         log(f"{name} {d}: {sum(e.success for e in eps)}/{len(eps)} solved, {time.time() - t0:.0f}s", flush=True)
-    (cell / "meta.json").write_text(json.dumps({"spec": spec, "budget": budget, "split": split, "per_diff": per_diff}, indent=2))
+    (cell / "meta.json").write_text(json.dumps({"spec": spec, "budget": budget, "split": split, "per_diff": per_diff,
+                                                "backbones": {r: BACKBONES[a] for r, a in backbones.items()}}, indent=2))
     return name
 
 
@@ -169,8 +209,12 @@ def summarize_rows(rows: List[Dict[str, Any]], n_boot: int = 1000) -> Dict[str, 
     return out
 
 
-def summarize(split: str, per_diff: int) -> Path:
-    root = out_root() / "episodes" / f"{split}_n{per_diff}"
+def set_name(split: str, per_diff: int, tag: Optional[str] = None) -> str:
+    return f"{split}_n{per_diff}" + (f"_{tag}" if tag else "")
+
+
+def summarize(split: str, per_diff: int, tag: Optional[str] = None) -> Path:
+    root = out_root() / "episodes" / set_name(split, per_diff, tag)
     rows_out = []
     for cell in sorted(p for p in root.glob("*") if p.is_dir()):
         allrows = []
@@ -182,7 +226,7 @@ def summarize(split: str, per_diff: int) -> Path:
                 rows_out.append({"condition": cell.name, "difficulty": d, **summarize_rows(rows)})
         if allrows and len({r["difficulty"] for r in allrows}) == 3:
             rows_out.append({"condition": cell.name, "difficulty": "all", **summarize_rows(allrows)})
-    out = RESULTS / f"team_{split}_n{per_diff}_sokoban.csv"
+    out = RESULTS / f"team_{set_name(split, per_diff, tag)}_sokoban.csv"
     out.parent.mkdir(parents=True, exist_ok=True)
     keys: List[str] = []
     for r in rows_out:
@@ -209,6 +253,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     m = sub.add_parser("summarize")
     m.add_argument("--split", default="test")
     m.add_argument("--per-diff", type=int, default=100)
+    for p in (e, m):
+        p.add_argument("--tag", default=None, help="separate result set (e.g. 'ablation'): own episode dir and summary CSV")
     for p in (b, e):
         p.add_argument("--policy", default="ouro_sft")
         p.add_argument("--device", default=None)
@@ -217,19 +263,19 @@ def main(argv: Optional[List[str]] = None) -> int:
         p.add_argument("--dry-run", action="store_true")
     a = ap.parse_args(argv)
     if a.cmd == "summarize":
-        summarize(a.split, a.per_diff)
+        summarize(a.split, a.per_diff, a.tag)
         return 0
     if a.cmd == "episodes":
         budget = load_budget(a.budget)
         names = [parse_condition(c)[0] for c in a.conditions]
+        if len(set(names)) != len(names):
+            raise SystemExit(f"duplicate condition names {names}")
         print(f"{len(a.conditions)} conditions x 3 x {a.per_diff} boards ({a.split}), budget {budget}: {names}")
     else:
         print(f"budget: P2/E2/V2 without cap on {3 * a.per_diff} val tune boards")
     if a.dry_run:
         return 0
-    from alc.models import load_policy
-
-    eng = load_policy(a.policy, device=a.device, depth=4)
+    eng = engine_for(a.policy, a.device)
     if a.cmd == "budget":
         from alc.multiagent.team import FixedRoleDepths, TeamConfig, TeamRunner, team_record
         from alc.rl.rollout import EnvPool, make_env_factory
@@ -252,10 +298,11 @@ def main(argv: Optional[List[str]] = None) -> int:
         (RESULTS / "budget.json").write_text(json.dumps(info, indent=2) + "\n")
         print(json.dumps(info))
         return 0
-    root = out_root() / "episodes" / f"{a.split}_n{a.per_diff}"
+    root = out_root() / "episodes" / set_name(a.split, a.per_diff, a.tag)
     for spec in a.conditions:
-        run_cells(eng, spec, a.split, a.per_diff, budget, root, batch_size=a.batch_size, max_batch_tokens=a.max_batch_tokens)
-    summarize(a.split, a.per_diff)
+        run_cells(eng, spec, a.split, a.per_diff, budget, root, batch_size=a.batch_size, max_batch_tokens=a.max_batch_tokens,
+                  device=a.device)
+    summarize(a.split, a.per_diff, a.tag)
     return 0
 
 

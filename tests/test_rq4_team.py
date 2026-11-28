@@ -108,3 +108,21 @@ def test_truth_deadlock_and_correct():
         assert tr["correct"] == (m in opt)
         assert not (tr["correct"] and tr["deadlock"])
     assert t.turn == 0
+
+
+def test_per_role_engines(eng):
+    from alc.controller.testing import tiny_ouro_engine_real_tok
+
+    other = tiny_ouro_engine_real_tok(depth=4, seed=11)
+    other.name = "tiny_other"
+    a = TeamRunner(eng, FixedRoleDepths({"single": 2}), TeamConfig.single_agent(), batch_size=1,
+                   engines={"single": other}).run(_pool(), INST[:2])
+    b = collect_controlled_episodes(other, _pool(), INST[:2], rule=FixedDepth(2), batch_size=1)
+    c = collect_controlled_episodes(eng, _pool(), INST[:2], rule=FixedDepth(2), batch_size=1)
+    for x, y, z in zip(a, b, c):
+        assert x.meta["actions"] == [t.action_text for t in y.turns]
+    assert any(x.meta["actions"] != [t.action_text for t in z.turns] for x, z in zip(a, c))  # engines really differ
+    assert a[0].meta["backbones"]["single"] == "tiny_other" and a[0].meta["backbones"]["planner"] == eng.name
+    t = TeamRunner(eng, FixedRoleDepths({"planner": 2, "executor": 2, "validator": 2}), TeamConfig(), batch_size=8,
+                   engines={"planner": other, "validator": other}).run(_pool(), INST[:1], max_turns=2)
+    assert t[0].meta["backbones"] == {"planner": "tiny_other", "executor": eng.name, "validator": "tiny_other", "single": eng.name}
