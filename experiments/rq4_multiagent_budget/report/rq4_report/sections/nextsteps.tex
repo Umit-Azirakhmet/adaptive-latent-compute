@@ -1,0 +1,14 @@
+\section{Next steps}\label{sec:next}
+The probe and the ablation point to one requirement before any allocation study: \textbf{roles must be competent}. The exact Sokoban solver can label everything a role needs, at no labelling cost, from any number of boards:
+\begin{enumerate}
+\item \textbf{Synthetic role data from the solver.}
+\begin{itemize}
+\item \emph{Validator}: (board, move) pairs with labels \textsc{approve} (on a shortest path) and \textsc{reject} (deadlocking, non-optimal, or blocked), balanced, with optional short reasons (``box stuck in corner'').
+\item \emph{Planner}: the solver's next $k$ moves (or the next push) from any state.
+\item \emph{Executor}: the existing SFT trajectories plus plan- and rejection-conditioned variants, so that the executor learns to use, or ignore, advice.
+\end{itemize}
+\item \textbf{Role SFT} (\code{ouro\_team}, spec \S3): one LoRA on the three roles with the common recipe. Initialise from the base model (which keeps the role format) or from SFT (which keeps the skill); the probe shows each lacks the other half. Gate: re-run this probe and require, for example, validator balanced accuracy $\ge0.7$ and a planner first move at least as good as the executor's own.
+\item \textbf{A validator head as a cheaper alternative}: a small classifier on the backbone's hidden states (like the RQ3 controller), trained on the solver labels. It tests whether the model's representation already encodes deadlocks, and how that changes with depth, without changing the language model.
+\item \textbf{RL on roles}: once roles pass the gate, the RL tools of RQ2 can train each role with solver-shaped rewards (validator: correct verdicts; planner: plan quality), using the same synthetic environments.
+\item \textbf{Only then, learned allocation}: the RQ4 controller (implemented, tested) with the stabilisers RQ3 showed are needed (warm start, lower learning rate, early stopping on validation), against the fixed splits at matched compute.
+\end{enumerate}

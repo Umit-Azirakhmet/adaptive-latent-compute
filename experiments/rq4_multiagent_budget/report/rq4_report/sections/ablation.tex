@@ -1,0 +1,13 @@
+\section{Role-backbone ablation}\label{sec:ablation}
+\widetab{ablation}{Role-backbone ablation on the 300 test boards, all roles at $d=3$, no budget cap. ``P,V base + E X'': base-model planner and validator, executor X.}{tab:ablation}
+\fig[.92]{ablation_backbones}{Success of the single agents and teams in the ablation (95\% bootstrap CIs).}{fig:ablation}
+\widetab{plan_following}{Does the executor follow the plan? At every executed move the active plan is rebuilt; ``plays the plan's move'' means the executed move equals the plan's next move. ``Optimal'': on a shortest path (strict checker).}{tab:follow}
+
+\begin{itemize}
+\item \textbf{Single agents.} The base model alone solves \abSingleBase\%, the SFT model \abSingleSft\% and the RL model \abSingleRl\% (Table~\ref{tab:ablation}, Figure~\ref{fig:ablation}).
+\item \textbf{With a base-model planner and validator, the executor's backbone hardly matters.} The team solves \abMixBase\% (base executor), \abMixSft\% (SFT) and \abMixRl\% (RL). The base team beats the base single agent, but only because both are near zero; the SFT and RL teams lose about 27--28 points against their single agents.
+\item \textbf{The cause is plan-following} (Table~\ref{tab:follow}). The SFT executor plays the planner's move on \followMixSft\% of its moves, and those moves are optimal only \followOkMixSft\% of the time. Its own off-plan moves are optimal \offOkMixSft\% of the time, and as a single agent \singleMoveOkSft\% of its moves are optimal over whole episodes. A line ``Plan from the planner: \ldots'' in the executor's prompt overrides the executor's own judgement, and the base planner's plans are confident but poor (probe: \probePlanFirstDThreeBase\% optimal first move at $d=3$).
+\item \textbf{The all-SFT team at the same depths} solves \abAllSft\%, the best team in this study but still far below the single SFT agent. Its validator rejects \abRejAllSft\% of proposals and \goodRejectedAllSft\% of the \emph{correct} ones, so the team averages \abRetryAllSft\% retries per move. It spends \abFAllSft{} TFLOPs per episode, against \abFSingleSft{} for the single agent.
+\item \textbf{Compute.} Every team at $d=3$ costs 1.7--5$\times$ the single agent's FLOPs at the same $\Cc$ (all role turns at $d=3$ give $\Cc=0.75$), because each move costs several prompt re-reads.
+\end{itemize}
+\textbf{Answer to the ablation question.} The failure is not caused by SFT or RL narrowing the model. The base model cannot validate either (\S\ref{sec:probe}), and its plans, though well formatted, are poor enough to mislead any executor that reads them. The roles need training of their own.

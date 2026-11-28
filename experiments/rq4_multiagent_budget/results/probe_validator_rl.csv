@@ -1,0 +1,5 @@
+depth,n_states,approve_good,reject_bad,reject_deadlock,reject_non_optimal,reject_bump,balanced_accuracy,reject_rate
+1,300,0.910,0.067,0.111,0.060,0.071,0.488,0.078
+2,300,0.983,0.007,0.056,0.000,0.000,0.495,0.012
+3,300,0.233,0.813,0.722,0.828,0.786,0.523,0.790
+4,300,0.347,0.687,0.694,0.692,0.571,0.517,0.670

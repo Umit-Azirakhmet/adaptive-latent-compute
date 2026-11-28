@@ -33,7 +33,7 @@ Script & Purpose \\
 \code{build\_val\_labels.py} & Val states; batched Sokoban scoring; resumable sequential NESTful scoring through RQ1's script; labels with the fit/tune split and the test-overlap exclusion. \\
 \code{train\_supervised.py}, \code{tune\_uncertainty.py} & Supervised MLP and uncertainty cutpoints on val. \\
 \code{train\_controller.py} & RL training (configs in \code{configs/}); \code{--tiny} CPU smoke mode. \\
-\code{eval\_policies.py} & \code{state}, \code{episodes} and \code{summarize} for every policy spec (\code{fixed:d}, \code{gate:t}, \code{oracle}, \code{uncertainty:json}, \code{controller:pt[:mode[:β]]}). \\
+\code{eval\_policies.py} & \code{state}, \code{episodes} and \code{summarize} for every policy spec (\code{fixed:d}, \code{gate:t}, \code{oracle}, \code{uncertainty:json}, \code{controller:pt[:mode[:beta]]}). \\
 \code{run\_pipeline.py}, \code{watchdog.py}, \code{status.py} & Step sets run in lanes with retries and resume; restarts after failures; progress and ETA. \\
 \code{analysis/rq3\_report/make\_all.py} & Every figure, table and number of this report. \\
 \bottomrule

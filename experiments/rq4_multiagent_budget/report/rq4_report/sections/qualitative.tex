@@ -1,0 +1,11 @@
+\section{Qualitative analysis}\label{sec:qualitative}
+Episodes are replayed from their logged seeds and actions; the replay must reproduce the logged outcome. Each example is the \emph{first} test board, in evaluation order, that meets the stated rule. Each frame shows the depth of every role turn at that move, the plan, the executor's proposals with the validator's verdicts (green: the verdict agrees with the solver; red: it does not), and the move that was played.
+
+\paragraph{The hand-picked allocation fails at the executor (Figure~\ref{fig:q1}).} On the first easy test board, the single agent at $d=3$ solves the board in 6 moves. The team P3/E1/V3 gets one-move plans, but its executor at $d=1$ produces no valid move on any turn, so the validator never has anything to check, and the team runs out of moves. With a move-only backbone, the executor's depth is the one that matters.
+\filmfig{svg_q1_team_vs_single}{Rule: first easy test board solved by the single agent at $d=3$ and failed by the team P3/E1/V3 (SFT backbone, budget $B$).}{fig:q1}
+
+\paragraph{The validator rejects a correct move and approves a deadlock (Figure~\ref{fig:q2}).} In the all-SFT team at $d=3$, the validator rejects three non-optimal proposals at the first move, then at turn 2 rejects the optimal ``Up'' and \emph{approves} ``Left'', which pushes the box into a dead position. The board is lost from there; the single agent solves it in 6 moves. Rejecting a correct move followed by a worse retry happens in \wrongRejectEps{} of the 300 all-SFT team episodes.
+\filmfig{svg_q2_reject_good_move}{Rule: first test board where the all-SFT team (P3/E3/V3) rejects an optimal proposal and the retry is not optimal.}{fig:q2}
+
+\paragraph{Three executors, one plan (Figure~\ref{fig:q3}).} With the base-model planner and validator, the base, SFT and RL executors play \emph{the same moves} on this medium board. Each copies the plan ``Up, Right, Right'' (first move not optimal), and the base validator approves everything. The executor's own competence never shows. The single SFT agent solves this board.
+\filmfig{svg_q3_backbones}{Rule: first medium test board solved by the single SFT agent at $d=3$; all roles at $d=3$, no budget cap.}{fig:q3}

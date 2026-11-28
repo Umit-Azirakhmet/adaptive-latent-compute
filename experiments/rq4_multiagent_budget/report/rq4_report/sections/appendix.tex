@@ -1,0 +1,44 @@
+\section{Implementation}\label{app:impl}
+{\small
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{.40\textwidth}X@{}}
+\toprule
+Module / script & Role \\
+\midrule
+\code{alc/multiagent/roles.py} & Role prompts (planner, executor, validator), plan and move parsers, verdict continuations. \\
+\code{alc/multiagent/team.py}: \code{TeamRunner}, \code{TeamConfig}, \code{FixedRoleDepths}, \code{team\_record} & Batched team episodes: role phases grouped by depth, forced-choice validator, retries, shared budget and soft cap, solver truth for every verdict and plan, a backbone per role, RQ3 controller with role embedding and budget input. \\
+\code{alc/controller/} (RQ3) & Controller network, loop-1 reuse, REINFORCE trainer; budget-forced turns are skipped by \code{turn\_inputs}. \\
+\code{scripts/probe\_roles.py} & Feasibility probe per backbone. \\
+\code{scripts/eval\_team.py} & \code{budget}, \code{episodes} (conditions with optional backbone per role, tagged result sets), \code{summarize}. \\
+\code{scripts/train\_team\_controller.py} & Learned allocation (configured, smoke-tested, not run). \\
+\code{analysis/rq4\_report/make\_all.py} & Every figure, table and number of this report. \\
+\bottomrule
+\end{tabularx}}
+
+\noindent Tests (CPU, \code{tests/test\_rq4\_*.py}): role prompts and parsers; the protocol (at most two retries, depth per role); the single-agent condition reproduces the RQ3 single-agent rollout move for move; the budget soft cap; controller inputs and gradients; per-role engines; condition specs and summaries.
+
+\section{Role prompts}\label{app:prompts}
+Verbatim for the first test board (the executor shown with a plan and a rejection). The box-on-target symbol \(\surd\) is printed as \texttt{v/} because the listing font lacks it:
+{\scriptsize\VerbatimInput[frame=single]{tables/prompts.txt}}
+
+\section{Decisions}\label{app:decisions}
+\begin{itemize}
+\item M1: roles adapted to a move-only backbone (move-list planner, forced-choice validator, executor = single-agent prompt + plan + rejections).
+\item M2: budget = median all-$d=2$ team cost on val; soft cap $\to d=1$; forced turns not trained on.
+\item M3: single agent and no-validator conditions run through the same team code.
+\item M4: feasibility probe; the learned stage not started because the validator is at chance.
+\item M5: role-backbone ablation (base planner/validator; base / SFT / RL executor), no budget cap, separate result set.
+\end{itemize}
+
+\section{Reproduce}
+\begin{Verbatim}[fontsize=\small]
+export PYTHONPATH=$PWD HF_HUB_OFFLINE=1; P=/home/achowd10/miniconda3/envs/alc/bin/python
+$P experiments/rq3_depth_controller/scripts/run_pipeline.py --set rq4_fixed
+$P experiments/rq3_depth_controller/scripts/run_pipeline.py --set rq4_ablation
+$P experiments/rq4_multiagent_budget/analysis/rq4_report/make_all.py
+cd experiments/rq4_multiagent_budget/report/rq4_report && tectonic rq4_multiagent_budget_report.tex
+\end{Verbatim}
+
+\begin{thebibliography}{9}
+\bibitem{ouro} R.-J. Zhu et al. Scaling latent reasoning via looped language models (Ouro). arXiv:2510.25741, 2025.
+\bibitem{ragen} Z. Wang et al. RAGEN. arXiv:2504.20073, 2025.
+\end{thebibliography}

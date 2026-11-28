@@ -1,0 +1,22 @@
+\section{Findings and verdict on H4}\label{sec:findings}
+\begin{enumerate}
+\item \textbf{Role competence, not depth allocation, limits the team.} The validator is at chance for every backbone and depth, and the planner either ignores the format (SFT, RL) or plans badly (base).
+\item \textbf{Advice hurts a capable executor.} An executor that reads a plan follows it (\followMixSft\% of moves with a base planner) even when its own move would be better. Rejections from a chance-level validator push it off correct moves (\goodRejectedAllSft\% of correct proposals rejected in the all-SFT team).
+\item \textbf{Teams cost more.} Every move costs a planner (often), an executor and a validator call, each re-reading a prompt. Teams use 1.1--5$\times$ the single agent's FLOPs.
+\item \textbf{Depth changes the validator's bias, not its accuracy.} Low depth approves, high depth rejects; balanced accuracy stays at 0.5. There is no depth at which the validator becomes useful, so there is no allocation for a controller to learn.
+\item \textbf{The single agent with the RQ3 controller remains the best compute--success point}: \succSingleCtrl\% at \fSingleCtrl{} TFLOPs per episode, against \succSingleThree\% at \fSingleThree{} for fixed $d=3$ on the same boards.
+\end{enumerate}
+
+\noindent\begin{tabular}{p{.43\textwidth}p{.5\textwidth}}
+\toprule
+Part of H4 & Result (Sokoban, few-shot roles) \\
+\midrule
+Learned allocation beats equal and fixed role splits at matched compute & \textbf{Not tested}: stopped by the pre-registered rule after the probe (M4). \\
+Team beats a single agent at matched compute & \textbf{No}: every team is far below the single agent, at higher FLOPs. \\
+Depth goes where it pays off (planner, validator) & \textbf{No payoff to find}: planner and validator are uninformative at every depth. \\
+Validator useful & \textbf{No}: balanced accuracy 0.48--0.55 for all backbones and depths. \\
+\bottomrule
+\end{tabular}
+
+\medskip
+\noindent\textbf{Verdict:} with few-shot roles on Ouro-1.4B, H4 cannot be supported or refuted on its own terms. The team fails before allocation matters. This is the spec's ``valid negative finding'' (\S8), diagnosed by the validator's chance-level accuracy and by plan-following. The next steps in \S\ref{sec:next} are needed before H4 can be tested.

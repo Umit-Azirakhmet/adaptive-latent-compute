@@ -1,0 +1,10 @@
+\section{Question, hypothesis and scope}\label{sec:question}
+\textbf{RQ4.} Can cooperating agents learn to share a latent-compute budget more effectively than a fixed allocation?
+\textbf{H4.} A learned, role-aware depth allocation achieves higher team success than equal or fixed role-based allocation at matched compute, giving more depth where it pays off (expected: planner and validator more than executor). \emph{Refuted if} the learned allocation stays near equal or does not beat the fixed splits at matched compute.
+
+\textbf{Scope (decisions M1--M5, Appendix~\ref{app:decisions}).}
+\begin{itemize}
+\item \textbf{Sokoban only}, no role SFT (few-shot role prompts; the spec's fallback), a reduced test set (the first 100 test boards per difficulty, 300 boards).
+\item \textbf{A feasibility probe was added before any training} to check that the roles work at all. It showed they do not, so the planned learned-allocation run (one $\lambda$, 25 steps) was implemented and tested on CPU but \textbf{not run}: a controller cannot make a chance-level validator useful.
+\item \textbf{A role-backbone ablation was added} (requested): base, SFT and RL backbones as executor, with base-model planner and validator.
+\end{itemize}

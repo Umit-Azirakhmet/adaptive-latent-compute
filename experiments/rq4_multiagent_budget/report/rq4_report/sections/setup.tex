@@ -1,0 +1,42 @@
+\section{Setup and pipeline}\label{sec:setup}
+\subsection{Backbones}
+All roles are played by frozen Ouro-1.4B~\cite{ouro} variants with the same prompts and depths $d\in\{1,2,3,4\}$:
+\begin{itemize}
+\item \textbf{Base}: the pretrained model. As a single agent it solves 0--6.2\% of easy validation boards at $d=1..4$, with per-turn accuracy near 3\% (common setup, G1).
+\item \textbf{SFT} (\code{ouro\_sft}): base + the common SFT LoRA, trained only to emit one move per board. This is the RQ1--RQ3 backbone.
+\item \textbf{RL}: the RQ2.2 GRPO adapter on top of SFT (\code{rl/rq22\_ouro\_grpo\_sokoban\_curriculum\_s0}), the best RQ2 Ouro checkpoint on validation.
+\end{itemize}
+
+\subsection{The team protocol}
+\fig{svg_team_protocol}{One environment step of the team.}{fig:protocol}
+Each environment step (Figure~\ref{fig:protocol}):
+\begin{enumerate}
+\item \textbf{Planner} (if needed: at the first step, every 3 executed moves, after a step with a rejection, and when the executor leaves the plan). It sees the current board and answers its next up-to-three moves as \code{<answer>A || B || C</answer>}.
+\item \textbf{Executor.} It sees exactly the single-agent prompt (system prompt, move history, current board) with two extra lines in its last message: the plan, and any moves the validator rejected. It answers one move.
+\item \textbf{Validator.} It sees the board and the proposed move. Its verdict is a forced choice between the two continuations at its depth $d$:
+\begin{equation}
+v=\arg\max_{v\in\{\textsc{approve},\textsc{reject}\}}\ \sum_{i}\log p_d\big(v_i\mid \text{prompt},\,v_{<i}\big),
+\end{equation}
+so it is always parseable (M1).
+\item \textbf{REJECT} sends the step back to the executor with the rejection noted, at most twice; after that, or on APPROVE, the move is executed in the environment.
+\end{enumerate}
+The role prompts are verbatim in Appendix~\ref{app:prompts}.
+
+\subsection{Budget and compute}
+Each role turn $k$ costs $d_k n_k$ (depth $\times$ generated tokens; for the validator, the tokens of the chosen verdict). The episode budget is $B=\budgetB$, the median cost of the all-$d=2$ team (P2/E2/V2) over \budgetN{} validation boards (quartiles \budgetQOne{} and \budgetQThree; that team solved \budgetValSucc\% of them). After every role turn $b\leftarrow b-d_kn_k$; once $b\le0$, every role runs at $d=1$ (soft cap; the episode continues). The same $B$ applies to every condition in \S\ref{sec:conditions}, and the ablation (\S\ref{sec:ablation}) runs without a cap. Compute counts every role turn:
+\begin{equation}
+\Cc=\frac{\sum_k d_kn_k}{4\sum_k n_k},\qquad
+\text{FLOPs}=\sum_k\Big[2P_{\text{block}}\,d_k\,(p_k+n_k)+2P_{\text{head}}\,n_k\Big],
+\end{equation}
+with $p_k$ the prompt tokens of the role turn (the validator's two scored continuations are both counted).
+
+\subsection{Conditions and data}
+\begin{itemize}
+\item \textbf{Probe} (\S\ref{sec:probe}): \probeStates{} reference-path validation states of the \emph{tune} instances (100 per difficulty). Each state has a good move (on a shortest path) and a bad move (a deadlocking move if one exists, else a legal non-optimal move, else a wall bump: \probeDead, \probeNonopt{} and \probeBump{} states).
+\item \textbf{Fixed conditions} (\S\ref{sec:conditions}), SFT backbone, budget $B$: equal P2/E2/V2, the spec's hand-picked P3/E1/V3 and P4/E1/V2, no validator P3/E1, and single agents at $d=2$, $d=3$ and with the RQ3 controller ($\lambda=0.2$).
+\item \textbf{Ablation} (\S\ref{sec:ablation}): all roles at $d=3$, no cap.
+\item \textbf{Test boards}: the first 100 test seeds per difficulty (300 boards), greedy decoding, batched generation, the same boards for every condition.
+\end{itemize}
+
+\subsection{The learned allocation (implemented, not run)}
+The RQ3 controller with a role embedding ($x=[\mathrm{LN}(\bar h),\,b/B,\,e_{\text{role}}]$), initialised from the RQ3 $\lambda=0.2$ controller with its role rows copied from the single-agent row. It is trained with the RQ3 REINFORCE trainer on the team reward $R=R_{\text{task}}-\lambda\Cc$ (every role turn gets the episode's advantage). Budget-forced turns are excluded from the loss. It is configured ($\lambda=0.2$, 25 steps of $8\times8$ team episodes) and passes a CPU smoke run, but it was not run, for the reason in \S\ref{sec:probe}.

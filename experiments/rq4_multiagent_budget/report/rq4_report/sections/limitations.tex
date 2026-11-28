@@ -1,0 +1,9 @@
+\section{Limitations}\label{sec:limits}
+\begin{enumerate}
+\item \textbf{Few-shot roles only.} No role SFT (\code{ouro\_team}) was trained, so the results measure what these backbones can do \emph{zero-shot} in role prompts, not what a team of trained roles could do.
+\item \textbf{Role designs adapted to the backbones} (M1): move-list plans instead of free-text sub-goals; a forced-choice validator without reasons; planner and validator see only the current board.
+\item \textbf{The learned allocation was not run}, so H4's main comparison (learned vs fixed) is not measured; it was stopped by a pre-registered rule after the probe (M4).
+\item \textbf{Reduced scale.} Sokoban only, 300 test boards, greedy decoding, one evaluation per condition, a single budget $B$, and a few fixed allocations (not a grid).
+\item \textbf{Probe states are reference-path states}, with one good and one bad move each; the bad move is a deadlock in only \probeDead{} of \probeStates{} states.
+\item \textbf{Batched bf16 decoding.} The single agent at $d=3$ re-run here solves \succSingleThree\% of the 300 boards; the RQ3 run gave \rqThreeSubsetFixedThree\% on the same boards (near-tie differences from a different batch size). Conditions are compared within the same run.
+\end{enumerate}

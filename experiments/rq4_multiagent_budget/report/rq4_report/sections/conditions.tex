@@ -1,0 +1,20 @@
+\section{Fixed allocations on 300 test boards}\label{sec:conditions}
+\widetab{conditions}{All conditions with the SFT backbone and the shared budget $B=\budgetB$ (300 test boards). ``Budget out'': episodes that reached the soft cap.}{tab:conditions}
+\fig{conditions_vs_compute}{Success versus compute for the team conditions and single agents (300 test boards). The line is the single agent at fixed $d=1..4$ on the same boards, from the RQ3 run.}{fig:conditions}
+
+\begin{itemize}
+\item \textbf{Every team is far below a single agent} (Table~\ref{tab:conditions}, Figure~\ref{fig:conditions}). Teams solve \succTeamPThree--\succTeamTwo\% of boards. A single agent at $d=3$ solves \succSingleThree\%, and the RQ3 controller solves \succSingleCtrl\% with fewer FLOPs (\fSingleCtrl{} vs \fSingleThree{} TFLOPs per episode).
+\item \textbf{The teams also cost more.} The full teams use \fTeamPFour--\fTeamTwo{} TFLOPs per episode, because each move needs a planner (sometimes), an executor and a validator call, each re-reading a prompt.
+\item \textbf{The spec's ``common-sense'' allocation fails hardest.} P3/E1/V3 solves \succTeamPThree\%. It puts the move-making role at $d=1$, where the single agent solves 0\% of boards; planner and validator depth cannot compensate.
+\item \textbf{Budget pressure.} With all roles at $d=2$, the budget runs out in \exhTeamTwo{} of episodes (the soft cap then forces $d=1$ everywhere; Figure~\ref{fig:timeline}).
+\end{itemize}
+
+\subsection{Who gets the compute}
+\fig{role_allocation}{Share of the depth-weighted cost and mean depth per role turn in the team conditions.}{fig:alloc}
+\widetab{allocation}{Role allocation in the team conditions: budget share and mean depth per role; P/E and V/E depth ratios; plans per episode and how often the planned first move was optimal.}{tab:alloc}
+The planner takes the largest share of the cost (\sharePTeamPThree--\sharePTeamTwo{} of the depth-weighted tokens, Figure~\ref{fig:alloc}, Table~\ref{tab:alloc}): its answers are longer than a move, and it runs after every rejection. This share buys plans whose first move is optimal in only \planOkTeamTwo--\planOkTeamPFour\% of cases.
+\fig{depth_timeline}{Mean depth per role by environment step under the budget. Once the budget is spent (soft cap), every role drops to $d=1$.}{fig:timeline}
+
+\subsection{The validator in episodes}\label{sec:valconf}
+\widetab{validator_confusion}{Validator decisions inside episodes, judged against the solver (``bad'' = not on a shortest path). TP: bad proposal rejected; FP: good proposal rejected; FN: bad proposal approved; TN: good proposal approved.}{tab:valconf}
+In P3/E1/V3 the validator looks precise inside episodes (\valPrecTeamPThree{} of its rejections hit bad moves, Table~\ref{tab:valconf}). \textbf{This is a base-rate effect, not skill.} The $d=1$ executor proposes bad moves \badBaseTeamPThree{} of the time, and the validator at $d=3$ rejects \valRejTeamPThree{} of all proposals, so almost any rejection lands on a bad move. The probe, which balances good and bad moves, shows the same validator at chance (\S\ref{sec:probe}). The rejections also cost: \retryTeamPThree{} of moves needed a retry.
